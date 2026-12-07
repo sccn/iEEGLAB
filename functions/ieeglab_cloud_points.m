@@ -32,7 +32,8 @@ function [P, C, owner, info] = ieeglab_cloud_points(xyz, vals, clim, cmap, varar
 %
 % The radius grows with the size of the value: with signed limits, |value| /
 % max(|clim|) (large positive and large negative values both stand out); with
-% limits of one sign, the position in [clim(1) clim(2)]. Values beyond the
+% limits of one sign, the distance from the limit nearer zero, so with [-1500 0]
+% a value of -1500 gets the largest cloud. Values beyond the
 % limits are drawn as the nearest limit (size and colour). A 'radius' below
 % 'rmin' gives every cloud that radius.
 %
@@ -59,6 +60,8 @@ if clim(2) <= clim(1), clim = clim(1) + [-1 1]; end
 % radius from the size of the value
 if clim(1) < 0 && clim(2) > 0
     s = abs(vals) / max(abs(clim));
+elseif clim(2) <= 0                                     % negative limits: the more negative, the larger
+    s = (clim(2) - vals) / (clim(2) - clim(1));
 else
     s = (vals - clim(1)) / (clim(2) - clim(1));
 end

@@ -36,9 +36,9 @@ if nargin < 4 || isempty(radius), radius = 8; end
 if nargin < 5 || isempty(power),  power  = 1; end
 V = double(vertices);
 P = double(xyz);
-if isvector(vals), vals = vals(:); end
-vals = double(vals);
 nv = size(V, 1); nc = size(P, 1);
+if isvector(vals) && size(vals, 1) ~= nc, vals = vals(:); end   % a row of nc values; one contact may have k maps
+vals = double(vals);
 if size(vals, 1) ~= nc
     error('ieeglab_surface_interp:size', '%d contacts but %d rows of values.', nc, size(vals, 1));
 end

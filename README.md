@@ -134,8 +134,9 @@ the cortex: each vertex within 8 mm of a contact takes their average weighted by
 1/distance (`cfg.method = 'surface'`, `'sphere_weighteddistance'`). Depth
 contacts are clouds of points, their colour the value and their size its
 magnitude (`cfg.method = 'cloud'`), with optional slices through the clouds.
-*Display* in the window, or the `'style'` and `'slice'` options, choose another
-view, including the coloured dots of earlier versions.
+*Display* in the *Plot electrode values on brain* window, or the `'style'` and
+`'slice'` options of `ieeglab_topoplot`, choose another view, including the
+coloured dots of earlier versions.
 
 ```matlab
 pop_ieeglab_topoplot(EEG, 'in_degree', 'style', 'cloud', 'slice', '2d');   % clouds and two slices

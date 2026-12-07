@@ -81,6 +81,8 @@ V = [1000 + (1:10000)' * [0 0 1]; 0 0 0];
 vv = ieeglab_surface_interp(V, P, v);
 tc.verifyEqual(vv(end), ref, 'AbsTol', 1e-12);
 tc.verifyTrue(all(isnan(vv(1:end-1))));
+% one contact with two maps: a row of k values is that contact's k maps
+tc.verifyEqual(ieeglab_surface_interp([0 0 0; 1 0 0], [0 0 0], [1 2], 8), [1 2; 1 2], 'AbsTol', 1e-12);
 end
 
 function test_cloud_points_3d(tc)
@@ -133,6 +135,11 @@ function test_cloud_points_small_radius_and_one_point(tc)
 xyz = [0 0 0; 20 0 0];
 [~, ~, ~, info] = ieeglab_cloud_points(xyz, [0; 2], [0 2], gray(16), 'radius', 0.5);
 tc.verifyEqual(info.radius, [0.5; 0.5], 'AbsTol', 1e-12);
+% negative limits (N1 amplitudes): the more negative, the larger the cloud
+[~, ~, ~, info] = ieeglab_cloud_points([0 0 0; 10 0 0; 20 0 0], [-200; -100; -10], [-200 0], gray(16));
+tc.verifyEqual(info.radius, [4; 2.5; 1 + 3 * 0.05], 'AbsTol', 1e-12);
+[~, ~, ~, info] = ieeglab_cloud_points([0 0 0; 10 0 0], [-10; -5], [-10 -5], gray(16));
+tc.verifyEqual(info.radius, [4; 1], 'AbsTol', 1e-12);
 cmap = parula(16);
 [P, C] = ieeglab_cloud_points([0 0 0], 2, [0 2], cmap, 'radius', 1, 'density', 0.25);
 tc.verifyEqual(size(P, 1), 1);
@@ -178,6 +185,13 @@ end
 tc.verifyError(@() ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'ori', 'q'), 'ieeglab_topoplot:ori');
 tc.verifyError(@() ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'cloudradius', 0), 'ieeglab_topoplot:radius');
 tc.verifyError(@() ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'sphereradius', -1), 'ieeglab_topoplot:radius');
+tc.verifyError(@() ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'cloudradius', Inf), 'ieeglab_topoplot:radius');
+tc.verifyError(@() ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'sphereradius', Inf), 'ieeglab_topoplot:radius');
+for cl = {[5 5], 3, [2 1], [0 NaN], 'ab'}
+    tc.verifyError(@() ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'clim', cl{1}), 'ieeglab_topoplot:clim');
+end
+[~, info] = ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'clim', [-1500 0]);
+tc.verifyEqual(info.clim, [-1500 0]);
 vals = ieeglab_topoplot(E, [1; 2; 3], 'draw', false, 'style', 'cloud', 'slice', '2d');
 tc.verifyEqual(vals, [1; 2; 3]);
 end

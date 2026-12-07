@@ -97,9 +97,12 @@ end
 if ~any(strcmpi(char(o.ori), {'x', 'y', 'z'}))
     error('ieeglab_topoplot:ori', '''ori'' must be x, y or z.');
 end
-if ~(isscalar(o.sphereradius) && isnumeric(o.sphereradius) && o.sphereradius > 0 && ...
-        isscalar(o.cloudradius) && isnumeric(o.cloudradius) && o.cloudradius > 0)
+if ~(isscalar(o.sphereradius) && isnumeric(o.sphereradius) && isfinite(o.sphereradius) && o.sphereradius > 0 && ...
+        isscalar(o.cloudradius) && isnumeric(o.cloudradius) && isfinite(o.cloudradius) && o.cloudradius > 0)
     error('ieeglab_topoplot:radius', '''sphereradius'' and ''cloudradius'' must be positive numbers (mm).');
+end
+if ~isempty(o.clim) && ~(isnumeric(o.clim) && numel(o.clim) == 2 && all(isfinite(o.clim)) && o.clim(1) < o.clim(2))
+    error('ieeglab_topoplot:clim', '''clim'' must be [low high], two finite numbers with low < high.');
 end
 
 C = EEG.nbchan;
@@ -293,7 +296,9 @@ if ~isempty(meshes)
             strjoin(lab(moved), ', '));
         onSurf(moved) = false; surfSet(moved) = false; inCloud(moved) = true;
         info.on_surface = onSurf; info.in_cloud = inCloud;
-        if alpha == 1, set(hms, 'FaceAlpha', 0.45); end   % see the clouds through the cortex
+        if ~any(surfSet), set(hms, 'FaceAlpha', 0.03);    % nothing painted: glass brain around clouds
+        elseif alpha == 1, set(hms, 'FaceAlpha', 0.45);   % see the clouds through the cortex
+        end
     end
 else
     % No subject surfaces: a template glass brain, so the contacts are not
