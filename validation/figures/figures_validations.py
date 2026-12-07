@@ -113,8 +113,11 @@ print('fig5: n', R['n'], C['n'], 'CAR r', float(np.corrcoef(ca, cc)[0, 1]), 'max
 
 # ---------- FieldTrip data: high-frequency activity on the participant's cortex ----------
 # Optional third argument: FieldTrip's SubjectUCI29 folder (SubjectUCI29_elec_acpc_f.mat, freesurfer/surf/lh.pial).
-# Left hemisphere seen from the left (anterior to the left), each grid contact coloured by its 70-150 Hz power
-# against baseline (fieldtrip_uci29_band_stats.tsv, validate_fieldtrip_uci29); large dots: significant after FDR.
+# Left hemisphere seen from the left (anterior to the left). The 70-150 Hz power against baseline of the grid
+# contacts significant after FDR (fieldtrip_uci29_band_stats.tsv, validate_fieldtrip_uci29) is painted on the
+# cortex as ieeglab_topoplot and FieldTrip's ft_sourceplot do (method 'surface', 'sphere_weighteddistance'):
+# each vertex within 8 mm of these contacts takes their average weighted by 1/distance. Black dots: these
+# contacts; white dots: the other grid contacts.
 if len(sys.argv) > 3:
     import struct
     from matplotlib.collections import PolyCollection
@@ -138,18 +141,40 @@ if len(sys.argv) > 3:
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
     light = np.array([-0.85, 0.2, 0.5]); light /= np.linalg.norm(light)   # from the viewer's side, a little above
     shade = 0.35 + 0.6 * np.abs(nrm @ light)
-    order = np.argsort(-tri[:, :, 0].mean(1))                     # far faces (larger x) first
-    xy = np.stack([-tri[:, :, 1], tri[:, :, 2]], axis=2)[order]  # screen: -y (anterior left), z
-    grey = np.clip(shade[order], 0, 1)[:, None] * np.array([0.93, 0.92, 0.9])
-    fig, ax = plt.subplots(figsize=(4.6, 3.4))
-    ax.add_collection(PolyCollection(xy, facecolors=grey, edgecolors='none', antialiaseds=False, rasterized=True))
+    el_ = np.deg2rad(20)                                          # seen from the left and 20 deg above, as FieldTrip's tutorial
+    vdir = np.array([-np.cos(el_), 0, np.sin(el_)]); up = np.array([np.sin(el_), 0, np.cos(el_)])
+    scr = lambda X: np.stack([-X[..., 1], X @ up], axis=-1)       # screen: -y (anterior left), up
+    order = np.argsort(tri.mean(1) @ vdir)                        # far faces first
+    xy = scr(tri)[order]
     db = np.array([float(r['band_db']) for r in grid]); sig = np.array([r['significant'] in ('1', 'true', 'True') for r in grid])
     P = np.array([pos[r['channel']] for r in grid])
-    lim = max(np.abs(db).max(), 0.5)
-    ax.scatter(-P[~sig, 1], P[~sig, 2], c=db[~sig], cmap=DIV, vmin=-lim, vmax=lim, s=14, edgecolors=MUTED, linewidths=0.4, zorder=3)
-    sc = ax.scatter(-P[sig, 1], P[sig, 2], c=db[sig], cmap=DIV, vmin=-lim, vmax=lim, s=46, edgecolors=INK, linewidths=1.0, zorder=4)
+    assert sig.any() and np.all(db[sig] > 0), 'the painting and its colour map assume increases only'
+    # painted values: V (nv x 3) to the significant contacts Ps (ns x 3), d (nv x ns); strict d < R, weights 1/(d + eps)
+    R = 8.0
+    d = np.linalg.norm(V[:, None, :] - P[sig][None, :, :], axis=2)
+    w = np.where(d < R, 1.0 / (d + np.finfo(float).eps), 0.0)
+    cov = w.sum(1) > 0
+    vv = np.full(len(V), np.nan); vv[cov] = (w[cov] @ db[sig]) / w[cov].sum(1)
+    fv = vv[Fc]                                                    # faces x 3 vertex values
+    painted = np.all(np.isfinite(fv), axis=1)
+    lim = db[sig].max()
+    POS = LinearSegmentedColormap.from_list('pos', ['#fde3b0', '#f39c4a', '#d2452f', '#7d1612'])   # increases only
+    norm = matplotlib.colors.Normalize(0, lim)
+    base = np.tile([0.93, 0.92, 0.9], (len(Fc), 1))
+    base[painted] = POS(norm(fv[painted].mean(1)))[:, :3]
+    lit = np.where(painted, 0.7 + 0.3 * (shade - 0.35) / 0.6, shade)        # painted faces keep their colour
+    face = np.clip(lit, 0, 1)[:, None] * base
+    fig, ax = plt.subplots(figsize=(4.6, 3.4))
+    ax.add_collection(PolyCollection(xy, facecolors=face[order], edgecolors='none', antialiaseds=False, rasterized=True))
+    Q = scr(P)
+    ax.scatter(Q[~sig, 0], Q[~sig, 1], s=9, c='white', edgecolors=MUTED, linewidths=0.4, zorder=3)
+    ax.scatter(Q[sig, 0], Q[sig, 1], s=11, c=INK, edgecolors='none', zorder=4)
     ax.set_xlim(xy[..., 0].min() - 3, xy[..., 0].max() + 3)
     ax.set_ylim(xy[..., 1].min() - 3, xy[..., 1].max() + 3); ax.set_aspect('equal'); ax.axis('off')
-    cb = fig.colorbar(sc, ax=ax, fraction=0.035, pad=0.02); cb.set_label('70-150 Hz, 0-800 ms (dB)', color=INK2); cb.outline.set_visible(False)
+    cb = fig.colorbar(matplotlib.cm.ScalarMappable(norm, POS), ax=ax, fraction=0.035, pad=0.02)
+    cb.set_label('70-150 Hz, 0-800 ms (dB)', color=INK2); cb.outline.set_visible(False)
     fig.savefig(os.path.join(out, 'fieldtrip_surface.png'), bbox_inches='tight', dpi=220); plt.close(fig)
+    near = d.min(0)
     print('surface:', len(grid), 'grid contacts,', int(sig.sum()), 'significant:', [r['channel'] for r, s in zip(grid, sig) if s])
+    print('surface: painted', int(cov.sum()), 'vertices,', int(painted.sum()), 'faces; nearest vertex of each significant contact (mm):',
+          np.round(near, 1).tolist(), '; db', np.round(db[sig], 2).tolist())
