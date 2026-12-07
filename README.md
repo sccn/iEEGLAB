@@ -35,9 +35,9 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
    also install, from *File > Manage EEGLAB extensions*, **MEF3** (Mayo MEF3
    files), **bva-io** (BrainVision) or **Biosig** (EDF, BDF).
 2. Install iEEGLAB: download the latest
-   [release](https://github.com/sccn/iEEGLAB/releases) (`iEEGLAB1.3.0.zip`) and
+   [release](https://github.com/sccn/iEEGLAB/releases) (`iEEGLAB1.3.1.zip`) and
    unzip it into `eeglab/plugins/`, or clone this repository there. The EEGLAB
-   extension manager lists 1.3.0 once its list is updated.
+   extension manager lists 1.3.1 once its list is updated.
 3. Start EEGLAB and run *iEEGLAB > Check installation*
    (`ieeglab_check_install`), which lists anything missing. The iEEGLAB menu is
    right of *Help*:
