@@ -112,7 +112,9 @@ fig.savefig(os.path.join(out, 'carla_figure5.png'), bbox_inches='tight'); plt.cl
 print('fig5: n', R['n'], C['n'], 'CAR r', float(np.corrcoef(ca, cc)[0, 1]), 'max diff', float(np.max(np.abs(ca - cc))), 'peak', float(np.max(np.abs(ca))))
 
 # ---------- FieldTrip data: high-frequency activity on the participant's cortex ----------
-# Optional third argument: FieldTrip's SubjectUCI29 folder (SubjectUCI29_elec_acpc_f.mat, freesurfer/surf/lh.pial).
+# Optional third argument: FieldTrip's SubjectUCI29 folder (SubjectUCI29_elec_acpc_fr.mat, freesurfer/surf/lh.pial).
+# Contacts at their brain-shift-corrected positions (elec_acpc_fr: grids projected onto the cortical hull), as in
+# FieldTrip's tutorial figure.
 # Left hemisphere seen from the left (anterior to the left). The 70-150 Hz power against baseline of the grid
 # contacts significant after FDR (fieldtrip_uci29_band_stats.tsv, validate_fieldtrip_uci29) is painted on the
 # cortex as ieeglab_topoplot and FieldTrip's ft_sourceplot do (method 'surface', 'sphere_weighteddistance'):
@@ -132,7 +134,7 @@ if len(sys.argv) > 3:
         return v, fc
 
     V, Fc = read_fs_surface(os.path.join(uci, 'freesurfer', 'surf', 'lh.pial'))
-    el = sio.loadmat(os.path.join(uci, 'SubjectUCI29_elec_acpc_f.mat'), squeeze_me=True, struct_as_record=False)['elec_acpc_f']
+    el = sio.loadmat(os.path.join(uci, 'SubjectUCI29_elec_acpc_fr.mat'), squeeze_me=True, struct_as_record=False)['elec_acpc_fr']
     pos = dict(zip([str(x) for x in el.label], np.asarray(el.elecpos, dtype=float)))
     rows = list(csv.DictReader(open(os.path.join(val, 'fieldtrip_uci29_band_stats.tsv')), delimiter='\t'))
     grid = [r for r in rows if r['channel'].startswith(('LPG', 'LTG')) and r['channel'] in pos]
@@ -167,14 +169,16 @@ if len(sys.argv) > 3:
     fig, ax = plt.subplots(figsize=(4.6, 3.4))
     ax.add_collection(PolyCollection(xy, facecolors=face[order], edgecolors='none', antialiaseds=False, rasterized=True))
     Q = scr(P)
-    ax.scatter(Q[~sig, 0], Q[~sig, 1], s=9, c='white', edgecolors=MUTED, linewidths=0.4, zorder=3)
-    ax.scatter(Q[sig, 0], Q[sig, 1], s=11, c=INK, edgecolors='none', zorder=4)
-    ax.set_xlim(xy[..., 0].min() - 3, xy[..., 0].max() + 3)
-    ax.set_ylim(xy[..., 1].min() - 3, xy[..., 1].max() + 3); ax.set_aspect('equal'); ax.axis('off')
+    ax.scatter(Q[~sig, 0], Q[~sig, 1], s=16, c='white', edgecolors=INK2, linewidths=0.7, zorder=3)
+    ax.scatter(Q[sig, 0], Q[sig, 1], s=16, c=INK, edgecolors='white', linewidths=0.5, zorder=4)
+    lo = np.minimum(xy.reshape(-1, 2).min(0), Q.min(0)) - 4; hi = np.maximum(xy.reshape(-1, 2).max(0), Q.max(0)) + 4
+    ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_aspect('equal'); ax.axis('off')
     cb = fig.colorbar(matplotlib.cm.ScalarMappable(norm, POS), ax=ax, fraction=0.035, pad=0.02)
     cb.set_label('70-150 Hz, 0-800 ms (dB)', color=INK2); cb.outline.set_visible(False)
     fig.savefig(os.path.join(out, 'fieldtrip_surface.png'), bbox_inches='tight', dpi=220); plt.close(fig)
     near = d.min(0)
+    dall = np.array([np.sqrt(((V - x) ** 2).sum(1)).min() for x in P])
+    print('surface: all grid contacts to the pial surface (mm): median', round(float(np.median(dall)), 1), 'max', round(float(dall.max()), 1), '; > 3 mm:', int((dall > 3).sum()))
     print('surface:', len(grid), 'grid contacts,', int(sig.sum()), 'significant:', [r['channel'] for r, s in zip(grid, sig) if s])
     print('surface: painted', int(cov.sum()), 'vertices,', int(painted.sum()), 'faces; nearest vertex of each significant contact (mm):',
           np.round(near, 1).tolist(), '; db', np.round(db[sig], 2).tolist())
