@@ -266,7 +266,10 @@ pop_ieeglab_ccep_matrix(EEG, 'explained_var');
 
 **iEEGLAB > Plot electrode values on brain**: *In-degree*.
 
-> **Expect.** Each contact coloured by the number of sites that evoke a response there.
+> **Expect.** A cloud of points around each contact, coloured by the number of sites that evoke a response there and
+> larger for more sites, as FieldTrip draws depth contacts (`ft_sourceplot`, method `cloud`); a small black dot marks
+> each contact. *Display* in the window offers the other views: slices through the clouds, or the coloured dots of
+> earlier versions.
 
 ![Values on brain window](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/TA10_brain_dialog.png)
 

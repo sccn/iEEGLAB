@@ -175,6 +175,13 @@ pop_ieeglab_ccep_matrix(EEG, 'latency_ms');
 **iEEGLAB > Plot electrode values on brain**: *N1 amplitude*, site FB54-FB62. Then, to keep the results,
 **iEEGLAB > Export results**.
 
+> **Expect.** The N1 amplitude of each contact that responds to FB54-FB62, painted on the cortex within 8 mm of the
+> contact, as FieldTrip draws grids (`ft_sourceplot`, method `surface`); the other contacts are white dots. *Display*
+> in the window offers the other views: clouds, slices through the clouds, or the coloured dots of earlier versions.
+>
+> - *Tutorial extract:* 2 of 18 contacts: FB63 (-1301 µV) and FB53 (-303 µV).
+> - *Full recording:* 16 of 86 contacts, from FB63 (-1412 µV) and FB53 (-573 µV) to FC46 (-41 µV).
+
 ![N1 amplitude on the grid](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/TB9_brain.png)
 
 ```matlab

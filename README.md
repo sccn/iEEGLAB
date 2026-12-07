@@ -25,7 +25,7 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 | Power spectrum of each contact; time-frequency power and band power (high-frequency activity by default), on the brain, with a permutation test of each contact's band power against its baseline | Frequency analysis | `pop_ieeglab_spectral`, `ieeglab_spectral`, `ieeglab_band_stats` |
 | Average of the epochs of every channel, as an image (channels by time) | Plot average of epochs, every channel (heatmap) | `ieeglab_plot_heatmap` |
 | CRP (sEEG) and N1 (ECoG) with permutation statistics; connectivity matrix | CCEP analysis (N1, CRP, connectivity) | `ieeglab_stats_subject` |
-| One site-contact pair (CRP), the connectivity matrix, values on the brain | Plot CRP of one site and contact; Plot connectivity matrix; Plot electrode values on brain | `ieeglab_plot_crp`, `ieeglab_plot_ccep_matrix`, `ieeglab_topoplot` |
+| One site-contact pair (CRP), the connectivity matrix, values on the brain (grids painted on the cortex, depth contacts as clouds, as FieldTrip) | Plot CRP of one site and contact; Plot connectivity matrix; Plot electrode values on brain | `ieeglab_plot_crp`, `ieeglab_plot_ccep_matrix`, `ieeglab_topoplot` |
 | Export (TSV, JSON, MAT) | Export results | `ieeglab_export` |
 
 ## Installation
@@ -123,6 +123,29 @@ ieeglab_export(EEG, 'results_seeg');
   <img src="https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/TA9_matrix_response.png" width="80%" alt="Connectivity matrix">
   <br>
   <em>Connectivity matrix: 3 stimulation sites (rows) by 14 contacts (columns).</em>
+</p>
+
+## Values on the brain
+
+*Plot electrode values on brain*, and the band-power map of *Frequency
+analysis*, draw one value per contact as FieldTrip's `ft_sourceplot` does
+(Stolk et al., 2018). Grid and strip contacts (BIDS type ECOG) are painted on
+the cortex: each vertex within 8 mm of a contact takes their average weighted by
+1/distance (`cfg.method = 'surface'`, `'sphere_weighteddistance'`). Depth
+contacts are clouds of points, their colour the value and their size its
+magnitude (`cfg.method = 'cloud'`), with optional slices through the clouds.
+*Display* in the window, or the `'style'` and `'slice'` options, choose another
+view, including the coloured dots of earlier versions.
+
+```matlab
+pop_ieeglab_topoplot(EEG, 'in_degree', 'style', 'cloud', 'slice', '2d');   % clouds and two slices
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/F5_timefreq_2.png" width="49%" alt="High-frequency activity painted on the cortex">
+  <img src="https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/A10_brain.png" width="49%" alt="In-degree of sEEG contacts as clouds">
+  <br>
+  <em>Left: 70-150 Hz change of FieldTrip's tutorial participant, the 11 grid contacts that differ from baseline painted on the cortex. Right: in-degree of the full sEEG recording of ds004696 sub-02, one cloud per contact.</em>
 </p>
 
 ## Re-referencing and frequency analysis

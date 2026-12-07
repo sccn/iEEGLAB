@@ -6,6 +6,10 @@ function com = pop_ieeglab_topoplot(EEG, what, varargin)
 %   pop_ieeglab_topoplot(EEG)                                  % dialog
 %   pop_ieeglab_topoplot(EEG, 120)                             % as ieeglab_topoplot(EEG, 120)
 %   pop_ieeglab_topoplot(EEG, 'n1_amplitude', 'site', 'RA1-RA2')
+%   pop_ieeglab_topoplot(EEG, 'in_degree', 'style', 'cloud', 'slice', '2d')
+%
+% The Display choice is ieeglab_topoplot's 'style' (and 'slice'): grids painted
+% on the cortex and depth contacts as clouds, as in FieldTrip's tutorials.
 %
 % The entry point EEGLAB's Plot menu uses for intracranial data, in place of a
 % 2D scalp topography (see ieeglab_topoplot for why). The per-site entries are
@@ -47,16 +51,23 @@ if hasSites
     note = 'Amplitudes average the trials of the chosen site, or of all sites.';
     sites = [{'(all sites)'} sites];
 end
+displays = {'Automatic: grids on the cortex, depth contacts as clouds', ...
+    'Painted on the cortex (within 8 mm of a contact)', 'Clouds around the contacts', ...
+    'Clouds, with two slices', 'Coloured dots'};
+displayArgs = {{}, {'style', 'surface'}, {'style', 'cloud'}, {'style', 'cloud', 'slice', '2d'}, {'style', 'dots'}};
 uilist = { ...
     {'style' 'text' 'string' 'What to show'}, ...
     {'style' 'popupmenu' 'string' kinds 'tag' 'kind' 'callback' @(h,~) local_update(h, metrics, hasSites)}, ...
     {'style' 'text' 'string' 'Latency, or "start stop" window (ms)' 'tag' 'lbl_lat'}, {'style' 'edit' 'string' defLat 'tag' 'lat'}, ...
     {'style' 'text' 'string' 'Stimulation site' 'tag' 'lbl_site' 'enable' iff(hasSites,'on','off')}, ...
     {'style' 'popupmenu' 'string' sites 'tag' 'site' 'enable' iff(hasSites,'on','off')}, ...
+    {'style' 'text' 'string' 'Display (as FieldTrip''s ft_sourceplot)'}, ...
+    {'style' 'popupmenu' 'string' displays 'tag' 'display'}, ...
     {'style' 'text' 'string' note} };
-[res, ~, ~, out] = inputgui({[1 1] [1 1] [1 1] 1}, uilist, 'pophelp(''ieeglab_topoplot'')', ...
+[res, ~, ~, out] = inputgui({[1 1] [1 1] [1 1] [1 1] 1}, uilist, 'pophelp(''ieeglab_topoplot'')', ...
     'iEEGLAB - electrode values on brain');
 if isempty(res), return; end
+dargs = displayArgs{out.display};
 
 m = metrics{out.kind};
 switch m
@@ -68,16 +79,17 @@ switch m
         if strcmp(m, 'latency'), w = w(1); end
         args = {};
         if hasSites && out.site > 1, args = {'site', sites{out.site}}; end
+        args = [args dargs];
         ieeglab_topoplot(EEG, w, args{:});
         com = local_com(w, args);
     case 'in_degree'
-        ieeglab_topoplot(EEG, 'in_degree');
-        com = local_com('in_degree', {});
+        ieeglab_topoplot(EEG, 'in_degree', dargs{:});
+        com = local_com('in_degree', dargs);
     otherwise
         if out.site <= 1
             error('pop_ieeglab_topoplot:noSite', 'Choose a stimulation site: this value is defined per site.');
         end
-        args = {'site', sites{out.site}};
+        args = [{'site', sites{out.site}} dargs];
         ieeglab_topoplot(EEG, m, args{:});
         com = local_com(m, args);
 end

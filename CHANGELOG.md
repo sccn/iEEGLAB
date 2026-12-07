@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### New
+
+- **Values on the brain as in FieldTrip** (*Plot electrode values on brain*,
+  `ieeglab_topoplot`, and the band-power map of *Frequency analysis*). Grid and
+  strip contacts paint their values on the cortex: each vertex within 8 mm of a
+  contact takes their average weighted by 1/distance, as `ft_sourceplot` with
+  `cfg.method = 'surface'` and `cfg.interpmethod = 'sphere_weighteddistance'`
+  (`ieeglab_surface_interp`); the rest of the cortex stays grey, and a contact
+  farther than 8 mm from every vertex is drawn as a cloud, with a warning. Depth contacts
+  are clouds of points, their colour the value and their size its magnitude, as
+  `cfg.method = 'cloud'` (`ieeglab_cloud_points`), each with a small black dot
+  at the contact so that values near zero stay visible, with optional slices through
+  the clouds and the outline of the brain surfaces (`'slice', '2d'`,
+  `ieeglab_mesh_slice`). The dialog's *Display* menu and the `'style'` option
+  choose: automatic (the default), on the cortex, clouds, clouds with slices, or
+  the coloured dots of earlier versions (`'style', 'dots'`).
+
 ### Fixed
 
 - **Time-frequency figure**: each axes gets its colour map before its colour

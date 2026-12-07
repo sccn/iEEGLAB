@@ -100,8 +100,10 @@ baseline*; keep the rest (5 to 200 Hz, Hann windows of 0.2 s, dB, 70-150 Hz).
 > and from 810 to 900 ms are grey: a 0.2 s window centred there would run past the epoch. 11 of 96 contacts increase
 > their 70-150 Hz power from baseline, all on LPG: most LPG31 (+3.3 dB), LPG47 (+2.4 dB) and LPG32 (+1.8 dB), then
 > LPG39, LPG23, LPG40, LPG24, LPG30, LPG12, LPG48 and LPG22 (+0.9 to +1.3 dB). None decreases; the smallest corrected p
-> among the others is 0.065. The average of the contacts rises most at 145 Hz, 390 ms (+2.3 dB). The brain map repeats
-> the surface warning of step 2, for the same 22 grid contacts (23% of the 96).
+> among the others is 0.065. The average of the contacts rises most at 145 Hz, 390 ms (+2.3 dB). The brain map paints
+> the change on the cortex within 8 mm of each of these contacts, as FieldTrip's tutorial (`ft_sourceplot`, method
+> `surface`); the other grid contacts are white dots. It repeats the surface warning of step 2, for the same 22 grid
+> contacts (23% of the 96).
 
 ![Frequency analysis window, filled in](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/F5_spectral_dialog.png)
 
@@ -146,7 +148,8 @@ EEG = pop_ieeglab_reref(EEG, 'method', 'bipolar');
 > **Expect.** No channel differs from its baseline (smallest corrected p 0.86). The 70-150 Hz power over 0 to 800 ms
 > goes from -4.7 dB (RTH4-RTH5) to +0.8 dB (ROC7-ROC8): a large value with no difference comes from a few epochs, as
 > the map shows the change of the mean power and the test each epoch's change. The average of the channels rises most
-> at 60 Hz, 300 ms (+1.6 dB).
+> at 60 Hz, 300 ms (+1.6 dB). On the brain, each channel is a cloud at the midpoint of its two contacts, as FieldTrip
+> draws depth contacts (`ft_sourceplot`, method `cloud`).
 
 ![Time-frequency power, bipolar depth leads](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/F8_bipolar_timefreq_1.png)
 
