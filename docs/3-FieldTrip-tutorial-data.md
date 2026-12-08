@@ -15,7 +15,7 @@ comparison with FieldTrip ([Against FieldTrip](#against-fieldtrip)):
 
 - [SubjectUCI29_data.mat](https://download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/SubjectUCI29_data.mat)
   (the epochs, 197 MB)
-- [SubjectUCI29_elec_acpc_f.mat](https://download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/SubjectUCI29_elec_acpc_f.mat)
+- [SubjectUCI29_elec_acpc_fr.mat](https://download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/SubjectUCI29_elec_acpc_fr.mat)
   (contact positions)
 - `freesurfer/surf/`:
   [lh.pial](https://download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/freesurfer/surf/lh.pial) and
@@ -29,7 +29,7 @@ comparison with FieldTrip ([Against FieldTrip](#against-fieldtrip)):
 ### 1. Import
 
 **iEEGLAB > Import FieldTrip epochs (.mat)**: select `SubjectUCI29_data.mat`. In the next window, *Electrode
-positions*: `SubjectUCI29_elec_acpc_f.mat`; *Channel types*: `LPG* ECOG; LTG* ECOG; * SEEG`; keep the event type.
+positions*: `SubjectUCI29_elec_acpc_fr.mat`; *Channel types*: `LPG* ECOG; LTG* ECOG; * SEEG`; keep the event type.
 
 > **Expect.** A few seconds: 152 channels at 5000 Hz, 96 ECoG (grids LPG and LTG) and 56 sEEG, 26 epochs from -400 to
 > 900 ms, every contact with a position (ACPC space). A warning: the positions file gives the unit as volts, but the
@@ -40,7 +40,7 @@ positions*: `SubjectUCI29_elec_acpc_f.mat`; *Channel types*: `LPG* ECOG; LTG* EC
 ![EEGLAB with the dataset](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/F1_eeglab_after_import.png)
 
 ```matlab
-EEG = ieeglab_import_fieldtrip('SubjectUCI29_data.mat', 'elec', 'SubjectUCI29_elec_acpc_f.mat', ...
+EEG = ieeglab_import_fieldtrip('SubjectUCI29_data.mat', 'elec', 'SubjectUCI29_elec_acpc_fr.mat', ...
     'types', {'LPG*', 'ECOG'; 'LTG*', 'ECOG'; '*', 'SEEG'});
 ```
 
@@ -51,11 +51,11 @@ Then **iEEGLAB > Visualize electrodes**.
 
 > **Expect.** The command window: every brain figure of this dataset is drawn on lh.pial and rh.pial. The two grids
 > over the left hemisphere, and depth leads in both: LAM, LHH and LTH on the left, RAM, RHH, ROC and RTH on the right.
-> A template brain would not line up: the positions are in this participant's space. A warning says that 22 of the
-> 152 contacts lie outside the surfaces: all are grid contacts, 0.8 to 9 mm outside (3.5 mm in the median). The grids
-> rest on the cortex, and these positions are not yet corrected for the brain shift after implantation (FieldTrip's
-> tutorial corrects them later, in `SubjectUCI29_elec_acpc_fr.mat`). Every depth contact is inside: the spaces do
-> match.
+> A template brain would not line up: the positions are in this participant's space. A warning says that 21 of the
+> 152 contacts lie outside the surfaces: all are grid contacts, 0.6 to 3.9 mm outside (1.4 mm in the median). The grids
+> rest on the cortex, and FieldTrip's tutorial corrected these positions for the brain shift after implantation by
+> projecting them onto a smooth envelope of the cortex, so a grid contact a few millimetres outside the folds is
+> expected. Every depth contact is inside: the spaces do match.
 
 ![Contacts on the participant's brain](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/F2_electrodes.png)
 
@@ -102,8 +102,8 @@ baseline*; keep the rest (5 to 200 Hz, Hann windows of 0.2 s, dB, 70-150 Hz).
 > LPG39, LPG23, LPG40, LPG24, LPG30, LPG12, LPG48 and LPG22 (+0.9 to +1.3 dB). None decreases; the smallest corrected p
 > among the others is 0.065. The average of the contacts rises most at 145 Hz, 390 ms (+2.3 dB). The brain map paints
 > the change on the cortex within 8 mm of each of these contacts, as FieldTrip's tutorial (`ft_sourceplot`, method
-> `surface`); the other grid contacts are white dots. It repeats the surface warning of step 2, for the same 22 grid
-> contacts (23% of the 96).
+> `surface`); the other grid contacts are white dots. It repeats the surface warning of step 2, for the same 21 grid
+> contacts (22% of the 96).
 
 ![Frequency analysis window, filled in](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/F5_spectral_dialog.png)
 

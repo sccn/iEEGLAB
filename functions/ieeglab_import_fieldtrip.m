@@ -4,8 +4,8 @@ function [EEG, com] = ieeglab_import_fieldtrip(data, varargin)
 %
 % Usage:
 %   [EEG, com] = ieeglab_import_fieldtrip                % dialogs (iEEGLAB > Import FieldTrip epochs)
-%   EEG = ieeglab_import_fieldtrip('SubjectUCI29_data.mat', 'elec', 'SubjectUCI29_elec_acpc_f.mat')
-%   EEG = ieeglab_import_fieldtrip(data, 'elec', elec_acpc_f, ...
+%   EEG = ieeglab_import_fieldtrip('SubjectUCI29_data.mat', 'elec', 'SubjectUCI29_elec_acpc_fr.mat')
+%   EEG = ieeglab_import_fieldtrip(data, 'elec', elec_acpc_fr, ...
 %             'types', {'LPG*', 'ECOG'; 'LTG*', 'ECOG'; '*', 'SEEG'})
 %
 % data   FieldTrip raw data (output of ft_preprocessing: label, trial, time,

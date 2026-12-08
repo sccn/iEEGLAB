@@ -21,9 +21,10 @@ function [ok, info] = ieeglab_check_coords(xyz, surfaces, varargin)
 %
 % On OpenNeuro ds004696 sub-02, all 211 contacts are inside the published pial
 % surfaces (median 3.4 mm from the surface); shifted by 30 mm, 15% are outside.
-% In FieldTrip's ECoG tutorial (UCI29, positions before the brain-shift
-% correction), 22 of 152 contacts are outside, all grid contacts, 3.5 mm from the
-% surface in the median: the warning fires there although the spaces match.
+% In FieldTrip's ECoG tutorial (UCI29, positions corrected for the brain shift
+% and projected onto a smooth envelope of the cortex), 21 of 152 contacts are
+% outside, all grid contacts, 1.4 mm from the surface in the median: the warning
+% fires there although the spaces match.
 %
 % Cedric Cannard, iEEGLAB, 2026
 
