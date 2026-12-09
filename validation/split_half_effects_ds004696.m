@@ -1,12 +1,13 @@
-function S = split_half_effects_ds004696(dsDir, outDir, schemes)
+function S = split_half_effects_ds004696(dsDir, outDir, schemes, sub)
 % split_half_effects_ds004696() - Effect sizes of the re-referencing schemes
-%       of compare_references_ds004696 on ds004696 sub-02, without selection
+%       of compare_references_ds004696 on a ds004696 participant, without selection
 %       bias: pairs are selected on one half of the trials and measured on the
 %       other.
 %
 % Usage:
 %   S = split_half_effects_ds004696('C:\data\ds004696', 'C:\data\ref_compare_sub02')
 %   S = split_half_effects_ds004696(dsDir, outDir, {'hapwave', 'carla'})
+%   S = split_half_effects_ds004696(dsDir, 'C:\data\ref_compare_sub05', [], 'sub-05')
 %
 % dsDir    the ds004696 BIDS folder (for the recording's channel list)
 % outDir  the folder of compare_references_ds004696, with preprocessed.mat and
@@ -14,6 +15,7 @@ function S = split_half_effects_ds004696(dsDir, outDir, schemes)
 %          split_half_pairs.tsv (every pair and fold) and split_half_summary.json.
 % schemes  which schemes to measure (default: all six; 'hapwave' is always run,
 %          as it selects the pairs)
+% sub      the participant (default 'sub-02'), whose folder outDir is
 %
 % Comparing schemes on the pairs that respond in the paper favours the paper's
 % reference: those pairs were chosen with its decisions, so trials where its
@@ -48,6 +50,7 @@ function S = split_half_effects_ds004696(dsDir, outDir, schemes)
 t00 = tic;
 allSchemes = {'none', 'car', 'hapwave', 'carla', 'ica', 'ica_fieldtrip'};
 if nargin < 3 || isempty(schemes), schemes = allSchemes; end
+if nargin < 4 || isempty(sub), sub = 'sub-02'; end
 schemes = allSchemes(ismember(allSchemes, union(cellstr(schemes), {'hapwave'})));
 effWin = [15 1000]; effBase = [-500 -50]; minTrials = 8;
 selOpt = struct('run_n1', false, 'run_crp', true, 'run_matrix', false, 'crp_test', 'ttest', ...
@@ -56,7 +59,7 @@ selOpt = struct('run_n1', false, 'run_crp', true, 'run_matrix', false, 'crp_test
 L = load(fullfile(outDir, 'preprocessed.mat'), 'EEG'); EEG0 = L.EEG; clear L
 fprintf('Preprocessed epochs loaded: %d contacts x %d epochs\n', EEG0.nbchan, EEG0.trials);
 if ~isfield(EEG0.etc.ieeglab_import, 'recording_channels')    % saved before the import recorded it
-    rec = fullfile(dsDir, 'sub-02', 'ses-ieeg01', 'ieeg', 'sub-02_ses-ieeg01_task-ccep_run-01_ieeg.mefd');
+    rec = fullfile(dsDir, sub, 'ses-ieeg01', 'ieeg', [sub '_ses-ieeg01_task-ccep_run-01_ieeg.mefd']);
     I = ieeglab_import(rec, 'info', true);
     EEG0.etc.ieeglab_import.recording_channels = I.labels;   % the published reference's blocks
 end
@@ -85,6 +88,9 @@ for s = 1:numel(schemes)
         case 'carla',   [~, EEG] = evalc('pop_ieeglab_reref(EEG0, ''method'', ''carla'')');
         case {'ica', 'ica_fieldtrip'}
             Ld = load(fDec, 'info');
+            if ~isfield(Ld.info, 'fit_highpass') || Ld.info.fit_highpass ~= 1    % fitted before 7 Dec
+                error('split_half:decomposition', '%s was fitted without the 1 Hz high-pass: rerun compare_references.', fDec);
+            end
             o = struct('weights', local_if(strcmp(sc, 'ica'), 'normalized', 'fieldtrip'), 'decomposition', Ld.info);
             [~, EEG] = evalc('ieeglab_icaref(EEG0, o)');
     end

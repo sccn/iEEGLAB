@@ -1,13 +1,15 @@
-function S = matched_pipeline_ds004696(dsDir, outDir, only)
-% matched_pipeline_ds004696() - The published CRP decisions of ds004696 sub-02
-%       (Ojeda Valencia et al., 2023) reproduced with iEEGLAB at the paper's
-%       settings, then each setting changed, one at a time, to iEEGLAB's.
+function S = matched_pipeline_ds004696(dsDir, outDir, only, sub)
+% matched_pipeline_ds004696() - The published CRP decisions of a ds004696
+%       participant (sub-02 by default; Ojeda Valencia et al., 2023) reproduced
+%       with iEEGLAB at the paper's settings, then each setting changed, one at a
+%       time, to iEEGLAB's.
 %
 % Usage:
 %   S = matched_pipeline_ds004696('C:\data\ds004696', 'C:\data\ref_compare')
 %   S = matched_pipeline_ds004696(dsDir, outDir, {'paper'})   % some variants only
+%   S = matched_pipeline_ds004696(dsDir, 'C:\data\ref_compare_sub05', [], 'sub-05')
 %
-% dsDir    the ds004696 BIDS folder with sub-02 and derivatives/stats/sub-02
+% dsDir    the ds004696 BIDS folder with the participant and derivatives/stats/<sub>
 % outDir   the folder of compare_references_ds004696: its preprocessed epochs
 %          and its 'hapwave' and 'carla' tables are reused (and made first when
 %          missing). Writes one table per variant (matched_<variant>.tsv: site,
@@ -15,10 +17,12 @@ function S = matched_pipeline_ds004696(dsDir, outDir, only)
 %          table exists is not run again, so the script resumes after an
 %          interruption.
 % only     variants to run (default: all); the summary covers every table present
+% sub      the participant (default 'sub-02'), whose folder outDir is
 %
 % The paper's settings ('paper'): no filtering, stimulation blanking or
 % line-noise removal; contacts marked bad in channels.tsv kept out of the
-% reference and the tests, every other contact kept; no trial rejection;
+% reference and the tests, every other contact kept; no trial rejection, but
+% only the stimulations at 4.0 or 6.0 mA (sub-03: one at 2 mA left out);
 % epochs -1 to 1 s with a per-trial median baseline strictly between -500 and
 % -50 ms (iEEGLAB takes the samples nearest to the window's ends, so the
 % window is given as [-499.5 -50.3] at 2048 Hz); the paper's re-referencing,
@@ -26,10 +30,14 @@ function S = matched_pipeline_ds004696(dsDir, outDir, only)
 % of good contacts with the lowest variance over the trials from 15 to 500 ms,
 % 'varsubset'; each trial's offset counts in that variance); CRP from 15 ms to
 % 1 s, p at tau_R (t-test), and the
-% Benjamini-Yekutieli correction over the paper's 509 pairs (21 sites). iEEGLAB
-% leaves out site RF4-RF5, which stimulates a bad contact; the published p of
-% its 25 pairs complete the paper's family, so the correction runs over the
-% same 509 p values.
+% Benjamini-Yekutieli correction over the paper's pairs: those of the published
+% CRP whose contact and site are in the paper's limbic areas, as the authors'
+% figure scripts (ds004696_published; sub-02: 464 at 20 sites). iEEGLAB leaves
+% out sites that stimulate a bad contact (sub-02: RF4-RF5); the published p of
+% their pairs complete the paper's family, so the correction runs over the same
+% p values.
+% Every variant, and Part A, uses the paper's stimulations only (4.0 and 6.0 mA,
+% ds004696_paper_events), so that all compare the same trials.
 %
 % 'paper_epochs' is the same with the published epochs' timing: they place the
 % stimulation sample of events.tsv one sample after time zero, iEEGLAB at zero
@@ -51,7 +59,7 @@ function S = matched_pipeline_ds004696(dsDir, outDir, only)
 % (with about 10 trials per site the sign-flip permutation test cannot give p
 % below 2/2^K with K <= 9 trials, where all sign patterns are used (0.004 for
 % 9), or 1/(n_perm + 1) above, where 1000 are drawn (about 0.001 for 10),
-% which limits how many pairs pass Benjamini-Yekutieli over 509 pairs), and
+% which limits how many pairs pass Benjamini-Yekutieli over hundreds of pairs), and
 % five rows combine them:
 %   permutation_bh   the permutation test with Benjamini-Hochberg
 %   statistics       iEEGLAB's statistics (permutation, Benjamini-Hochberg over
@@ -76,14 +84,16 @@ function S = matched_pipeline_ds004696(dsDir, outDir, only)
 % Cedric Cannard, iEEGLAB, 2026
 
 t00 = tic;
-stem = 'sub-02_ses-ieeg01_task-ccep_run-01';
-rec = fullfile(dsDir, 'sub-02', 'ses-ieeg01', 'ieeg', [stem '_ieeg.mefd']);
-P = load(fullfile(dsDir, 'derivatives', 'stats', 'sub-02', [stem '_crp.mat']));
-pub = local_published(P);
-fprintf('Published CRP: %d pairs at %d sites, %d respond (Benjamini-Yekutieli over the %d pairs)\n', ...
-    numel(pub.key), numel(P.average_ccep_names), nnz(pub.significant), numel(pub.key));
+if nargin < 4 || isempty(sub), sub = 'sub-02'; end
+stem = [sub '_ses-ieeg01_task-ccep_run-01'];
+fprintf('%s\n', sub);
+rec = fullfile(dsDir, sub, 'ses-ieeg01', 'ieeg', [stem '_ieeg.mefd']);
+P = load(fullfile(dsDir, 'derivatives', 'stats', sub, [stem '_crp.mat']));
+pub = ds004696_published(P);
+fprintf(['Published CRP: %d pairs in the paper''s limbic areas (%d others left out), %d respond ' ...
+    '(Benjamini-Yekutieli over the %d pairs)\n'], numel(pub.key), pub.n_outside, nnz(pub.significant), numel(pub.key));
 if ~all(cellfun(@isfile, fullfile(outDir, {'preprocessed.mat', 'pairs_hapwave.tsv', 'pairs_carla.tsv'})))
-    compare_references_ds004696(dsDir, outDir, {'hapwave', 'carla'});
+    compare_references_ds004696(dsDir, outDir, {'hapwave', 'carla'}, sub);
 end
 
 % ---------------- variants: name, change, preprocessing, reference, test ----------------
@@ -127,8 +137,14 @@ for v = 1:size(V, 1)
     else
         if isempty(EEGc)
             [~, EEGc] = evalc('ieeglab_import(rec)'); %#ok<ASGLU> used in the next evalc
-            [~, EEGc] = evalc('ieeglab_load(EEGc, struct(''event_field'', ''electrical_stimulation_site''))');
+            oL = struct('event_field', 'electrical_stimulation_site'); %#ok<NASGU> used in the next evalc
+            evPaper = ds004696_paper_events(fullfile(fileparts(rec), [stem '_events.tsv']), outDir);
+            if ~isempty(evPaper), oL.events_tsv = evPaper; end
+            [~, EEGc] = evalc('ieeglab_load(EEGc, oL)');
             fprintf('Imported: %d contacts, %d events (%.0f s)\n', EEGc.nbchan, numel(EEGc.event), toc(t0));
+            if EEGc.srate ~= 2048    % the paper's baseline below is given as its samples at 2048 Hz
+                error('matched_pipeline:srate', 'Written for 2048 Hz; %s is at %g Hz.', sub, EEGc.srate);
+            end
         end
         oP = o; EEGs = EEGc;
         if isfield(o, 'event_shift')     % move every event by this many samples (the data are not copied)
@@ -211,7 +227,7 @@ function s = local_compare(T, pub, family, method)
 % Decisions of T (p adjusted over the family) against the paper's, on the pairs both test
 key = string(T.site) + "|" + string(T.channel);
 [inT, j] = ismember(key, pub.key);
-if strcmp(family, 'paper')       % the paper's 509 p values, iEEGLAB's where it tests the pair
+if strcmp(family, 'paper')       % the paper's p values, iEEGLAB's where it tests the pair
     [inP, i] = ismember(pub.key, key);
     pf = pub.p; pf(inP) = T.p(i(inP));
     q = local_adjust(pf, method);
@@ -237,23 +253,6 @@ m = numel(p); [ps, o] = sort(p(:));
 c = 1; if strcmp(method, 'by'), c = sum(1 ./ (1:m)); end
 qs = min(1, flipud(cummin(flipud(ps * m * c ./ (1:m)'))));
 q = zeros(m, 1); q(o) = qs;
-end
-
-function pub = local_published(P)
-% Every pair of the published CRP: key "site|contact", p at tau_R, the paper's
-% decision (Benjamini-Yekutieli over all its pairs, below 0.05), tau_R in ms
-key = strings(0, 1); p = []; tR = [];
-for s = 1:numel(P.average_ccep_names)
-    cs = ieeglab_canonical_site(P.average_ccep_names(s), P.channel_names);
-    for ch = 1:size(P.crp_out, 1)
-        Q = P.crp_out(ch, s);
-        if isempty(Q.crp_parms) || ~isfield(Q.crp_projs, 'p_value_tR'), continue; end
-        key(end + 1, 1) = cs(1) + "|" + string(P.channel_names{ch}); %#ok<AGROW>
-        p(end + 1, 1) = Q.crp_projs.p_value_tR; %#ok<AGROW>
-        tR(end + 1, 1) = Q.crp_parms.tR * 1000; %#ok<AGROW>
-    end
-end
-pub = struct('key', key, 'p', p, 'significant', double(local_adjust(p, 'by') < 0.05), 'tR_ms', tR);
 end
 
 function s = local_if(c, a, b)

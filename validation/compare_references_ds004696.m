@@ -1,14 +1,16 @@
-function S = compare_references_ds004696(dsDir, outDir, schemes)
-% compare_references_ds004696() - The CCEP analysis of ds004696 sub-02 (Ojeda
-%       Valencia et al., 2023) with each re-referencing scheme of iEEGLAB, and
-%       each scheme's result against the published CRP of that participant.
+function S = compare_references_ds004696(dsDir, outDir, schemes, sub)
+% compare_references_ds004696() - The CCEP analysis of a ds004696 participant
+%       (sub-02 by default; Ojeda Valencia et al., 2023) with each re-referencing
+%       scheme of iEEGLAB, and each scheme's result against the published CRP of
+%       that participant.
 %
 % Usage:
 %   S = compare_references_ds004696('C:\data\ds004696', 'C:\data\ref_compare')
 %   S = compare_references_ds004696(dsDir, outDir, {'car', 'hapwave'})
+%   S = compare_references_ds004696(dsDir, 'C:\data\ref_compare_sub05', [], 'sub-05')
 %
-% dsDir    the ds004696 BIDS folder with sub-02 and derivatives/stats/sub-02 (the
-%          published CRP, sub-02_ses-ieeg01_task-ccep_run-01_crp.mat)
+% dsDir    the ds004696 BIDS folder with the participant and derivatives/stats/<sub>
+%          (the published CRP, <sub>_ses-ieeg01_task-ccep_run-01_crp.mat)
 % outDir   where the results go (about 3 GB): the preprocessed epochs
 %          (preprocessed.mat, reused when present), per scheme a table of every
 %          site-contact pair (pairs_<scheme>.tsv), the effect size of every pair
@@ -17,6 +19,7 @@ function S = compare_references_ds004696(dsDir, outDir, schemes)
 %          schemes), and summary.json. A scheme whose files exist is not run
 %          again, so the script resumes after an interruption.
 % schemes  which schemes to run (default: all six below)
+% sub      the participant (default 'sub-02'); one folder per participant
 %
 % Preprocessing as Part A of the step-by-step page (the window's defaults:
 % stimulation blanking, line noise at 60, 120 and 180 Hz, epochs -1 to 1 s,
@@ -38,8 +41,11 @@ function S = compare_references_ds004696(dsDir, outDir, schemes)
 % and the CCEP analysis of Part A (CRP, permutation test, FDR over all pairs,
 % connectivity matrix). Each scheme's decisions and response durations (tau_R)
 % are compared with the published CRP, whose decision is the paper's: p at
-% tau_R with the Benjamini-Yekutieli correction over all pairs of the
-% participant, below 0.05.
+% tau_R with the Benjamini-Yekutieli correction over the participant's pairs in
+% the paper's limbic areas, below 0.05 (ds004696_published). Only the
+% stimulations the paper analysed are used, at 4.0 or 6.0 mA
+% (ds004696_paper_events), so that every scheme and the paper see the same
+% trials.
 %
 % Effect size of each pair: each trial (median baseline -500 to -50 ms removed)
 % is projected onto the unit-norm average of the other trials of the site over
@@ -66,6 +72,9 @@ t00 = tic;
 if ~isfolder(outDir), mkdir(outDir); end
 allSchemes = {'none', 'car', 'hapwave', 'carla', 'ica', 'ica_fieldtrip'};
 if nargin < 3 || isempty(schemes), schemes = allSchemes; end
+if nargin < 4 || isempty(sub), sub = 'sub-02'; end
+stem = [sub '_ses-ieeg01_task-ccep_run-01'];
+fprintf('%s\n', sub);
 schemes = cellstr(schemes);
 if ~all(ismember(schemes, allSchemes))
     error('compare_references:scheme', 'Schemes are %s.', strjoin(allSchemes, ', '));
@@ -77,7 +86,7 @@ effWin = [15 1000]; effBase = [-500 -50];                   % ms, effect sizes
 
 % ---------------- preprocessed epochs (once) ----------------
 fPre = fullfile(outDir, 'preprocessed.mat');
-rec = fullfile(dsDir, 'sub-02', 'ses-ieeg01', 'ieeg', 'sub-02_ses-ieeg01_task-ccep_run-01_ieeg.mefd');
+rec = fullfile(dsDir, sub, 'ses-ieeg01', 'ieeg', [stem '_ieeg.mefd']);
 if isfile(fPre)
     L = load(fPre, 'EEG'); EEG0 = L.EEG; clear L
     fprintf('Preprocessed epochs loaded: %d contacts x %d epochs\n', EEG0.nbchan, EEG0.trials);
@@ -88,7 +97,10 @@ if isfile(fPre)
 else
     t0 = tic;
     [~, EEG0] = evalc('ieeglab_import(rec)');
-    [~, EEG0] = evalc('ieeglab_load(EEG0, struct(''event_field'', ''electrical_stimulation_site''))');
+    oL = struct('event_field', 'electrical_stimulation_site'); %#ok<NASGU> used in the next evalc
+    evPaper = ds004696_paper_events(fullfile(fileparts(rec), [stem '_events.tsv']), outDir);
+    if ~isempty(evPaper), oL.events_tsv = evPaper; end
+    [~, EEG0] = evalc('ieeglab_load(EEG0, oL)');
     [~, EEG0] = evalc(['ieeglab_preprocess(EEG0, struct(''apply_blank'', true, ''apply_notch'', true, ' ...
         '''notch'', [60 120 180], ''apply_epoch'', true, ''epoch_window'', [-1000 1000], ''reject_trials'', true, ' ...
         '''remove_rare_cond'', true, ''min_trials'', 5, ''remove_no_coords'', true, ''remove_bad_channels'', true, ' ...
@@ -100,9 +112,10 @@ end
 uSites = unique(sites, 'stable');
 labels = {EEG0.chanlocs.labels};
 tk = EEG0.times >= tKeep(1) & EEG0.times <= tKeep(2);
-P = load(fullfile(dsDir, 'derivatives', 'stats', 'sub-02', 'sub-02_ses-ieeg01_task-ccep_run-01_crp.mat'));
-pub = local_published(P);
-fprintf('Published CRP: %d pairs, %d respond (Benjamini-Yekutieli over all pairs)\n', numel(pub.key), nnz(pub.significant));
+P = load(fullfile(dsDir, 'derivatives', 'stats', sub, [stem '_crp.mat']));
+pub = ds004696_published(P);
+fprintf('Published CRP: %d pairs in the paper''s limbic areas (%d others left out), %d respond (Benjamini-Yekutieli)\n', ...
+    numel(pub.key), pub.n_outside, nnz(pub.significant));
 
 % ---------------- each scheme ----------------
 fDec = fullfile(outDir, 'ica_decomposition.mat');
@@ -124,7 +137,13 @@ for s = 1:numel(schemes)
         case 'carla',   [~, EEG] = evalc('pop_ieeglab_reref(EEG0, ''method'', ''carla'')');
         case {'ica', 'ica_fieldtrip'}
             o = struct('weights', local_if(strcmp(sc, 'ica'), 'normalized', 'fieldtrip'));
-            if isfile(fDec), L = load(fDec, 'info'); o.decomposition = L.info; clear L; end
+            if isfile(fDec)
+                L = load(fDec, 'info'); o.decomposition = L.info; clear L
+                if ~isfield(o.decomposition, 'fit_highpass') || o.decomposition.fit_highpass ~= 1   % fitted before 7 Dec
+                    error('compare_references:decomposition', ['%s was fitted without the 1 Hz high-pass: ' ...
+                        'move it away to refit.'], fDec);
+                end
+            end
             [~, EEG, info] = evalc('ieeglab_icaref(EEG0, o)');
             if ~isfile(fDec), save(fDec, 'info', '-v7'); end
             nBroad = nnz(info.broad);
@@ -240,28 +259,6 @@ K = size(X, 3);
 M = (sum(X, 3) - X) / (K - 1);
 x = reshape(sum(X .* M, 2) ./ sqrt(sum(M .^ 2, 2)), size(X, 1), K);
 xm = mean(x, 2); xs = std(x, 0, 2); d = xm ./ xs;
-end
-
-function pub = local_published(P)
-% Every pair of the published CRP: key "site|contact", p at tau_R, its
-% Benjamini-Yekutieli adjustment over all pairs of the participant, the paper's
-% decision (adjusted p < 0.05), tau_R in ms
-key = strings(0, 1); p = []; tR = [];
-for s = 1:numel(P.average_ccep_names)
-    cs = ieeglab_canonical_site(P.average_ccep_names(s), P.channel_names);
-    for ch = 1:size(P.crp_out, 1)
-        Q = P.crp_out(ch, s);
-        if isempty(Q.crp_parms) || ~isfield(Q.crp_projs, 'p_value_tR'), continue; end
-        key(end + 1, 1) = cs(1) + "|" + string(P.channel_names{ch}); %#ok<AGROW>
-        p(end + 1, 1) = Q.crp_projs.p_value_tR; %#ok<AGROW>
-        tR(end + 1, 1) = Q.crp_parms.tR * 1000; %#ok<AGROW>
-    end
-end
-m = numel(p); [ps, o] = sort(p);
-q = ps * m * sum(1 ./ (1:m)) ./ (1:m)';
-q = min(1, flipud(cummin(flipud(q))));
-padj = zeros(m, 1); padj(o) = q;
-pub = struct('key', key, 'p', p, 'p_adj', padj, 'significant', double(padj < 0.05), 'tR_ms', tR);
 end
 
 function T = local_attach_published(T, pub)

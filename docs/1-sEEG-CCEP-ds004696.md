@@ -200,8 +200,8 @@ shape and explained variance, with a permutation test. The connectivity matrix c
 >   other on one lead, so most contacts respond).
 > - *Full recording:* Under a minute: 3937 of 10780 site-contact pairs respond. A warning says that 392 more cannot
 >   reach significance, at sites with too few trials, and count as not tested. Against the published CRP of this
->   participant: the same decision for 83% of the 484 published pairs tested here. With the paper's own settings,
->   iEEGLAB reaches the paper's decision on all 484; [Re-referencing compared](4-Re-referencing-compared.md) gives
+>   participant: the same decision for 85% of the 440 published pairs tested here (the paper's limbic pairs). With the paper's own settings and epoch timing,
+>   iEEGLAB reaches the paper's decision on all 440; [Re-referencing compared](4-Re-referencing-compared.md) gives
 >   what each setting changes.
 
 ![CCEP analysis window](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/TA7_ccep_analysis.png)

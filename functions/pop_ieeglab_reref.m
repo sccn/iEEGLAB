@@ -58,6 +58,10 @@ function [EEG, com] = pop_ieeglab_reref(EEG, varargin)
 %   'weights'    how the ICA weights are scaled for that test ('ica'):
 %                'fieldtrip' (default, as the authors' script), 'normalized' or
 %                'raw' (command line only). See ieeglab_icaref.
+%   'fit_highpass'  cutoff (Hz) of the high-pass of the copy the ICA is fitted on
+%                ('ica'). Default 1, as the authors' script; 0 for none (data
+%                already high-passed). The re-referenced data stay unfiltered.
+%                Command line only.
 %
 % Continuous data are offered what needs no epoch: common average, ICA,
 % bipolar and custom montages. CARLA and the lowest-variance subset rank
@@ -103,7 +107,7 @@ if isfield(EEG, 'ieeglab') && isfield(EEG.ieeglab, 'opt') && isstruct(EEG.ieegla
 % the value of the previous run when it used the same method (local_fill)
 g = struct('method', iff(isCCEP, 'carla', 'car'), 'timewin', [], 'sensitive', [], ...
     'persite', local_prev(prev, 'car_persite', true), 'fraction', [], 'neighbors', [], ...
-    'rank', [], 'p_broad', 0.2, 'weights', 'fieldtrip', 'montage', [], 'spacing_factor', 2);
+    'rank', [], 'p_broad', 0.2, 'weights', 'fieldtrip', 'fit_highpass', 1, 'montage', [], 'spacing_factor', 2);
 W = {'fieldtrip', 'normalized'};                    % ICA weight scalings offered in the dialog
 Wlbl = {'As FieldTrip (the authors'' script)', 'Normalized per component'};
 
@@ -226,6 +230,7 @@ end
 if strcmp(g.method, 'ica') && ~(isscalar(g.p_broad) && g.p_broad > 0 && g.p_broad < 1)
     error('pop_ieeglab_reref:pBroad', 'p_broad must be between 0 and 1.');
 end
+if isempty(g.fit_highpass), g.fit_highpass = 0; end   % as ieeglab_icaref: no filter
 g.weights = lower(char(g.weights));
 if strcmp(g.method, 'ica') && ~ismember(g.weights, {'fieldtrip', 'normalized', 'raw'})
     error('pop_ieeglab_reref:weights', 'weights must be ''fieldtrip'' (default), ''normalized'' or ''raw''.');
@@ -296,7 +301,8 @@ opt.car_fraction = g.fraction;
 opt.car_neighbors = g.neighbors;
 opt.bad_channels = [];          % bad channels reach ieeglab_car through chanlocs.status
 if strcmp(g.method, 'ica')
-    EEG = ieeglab_icaref(EEG, struct('rank', g.rank, 'p_broad', g.p_broad, 'weights', g.weights, 'verbose', true));
+    EEG = ieeglab_icaref(EEG, struct('rank', g.rank, 'p_broad', g.p_broad, 'weights', g.weights, ...
+        'fit_highpass', g.fit_highpass, 'verbose', true));
 else
     EEG = ieeglab_car(EEG, opt);
 end
@@ -326,6 +332,7 @@ end
 if strcmp(g.method, 'ica')
     if ~isempty(g.rank), args = [args {'''rank''', num2str(g.rank)}]; end
     args = [args {'''p_broad''', mat2str(g.p_broad), '''weights''', ['''' g.weights '''']}];
+    if g.fit_highpass ~= 1, args = [args {'''fit_highpass''', mat2str(g.fit_highpass)}]; end
 end
 com = sprintf('EEG = pop_ieeglab_reref(EEG, %s);', strjoin(args, ', '));
 end

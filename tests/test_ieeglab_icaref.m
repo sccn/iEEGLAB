@@ -74,7 +74,7 @@ X = double(E.data); E.data = single(X - mean(X, 1));
 [~, ~, info] = evalc('ieeglab_icaref(E, struct(''verbose'', false))');
 tc.verifyEqual(info.rank, 7);
 fit = E.times >= info.fit_window_ms(1) & E.times <= info.fit_window_ms(2);
-Xf = reshape(double(E.data(:, fit, :)), E.nbchan, []);
+Xf = reshape(ieeglab_highpass(E.data(:, fit, :), E.srate, info.fit_highpass), E.nbchan, []);
 [V, ev] = eig(cov(Xf')); [~, k] = sort(diag(ev), 'descend'); V = V(:, k(1:7));
 prev = rng;                                    % runica leaves the legacy generator on
 [~, ~, s] = evalc('runica(V'' * Xf, ''extended'', 1, ''verbose'', ''off'', ''maxsteps'', 2)');
@@ -153,7 +153,78 @@ tc.verifyTrue(all(isnan(A.data(:, gap, :)), 'all'));
 tc.verifyTrue(all(isfinite(A.data(:, ~gap, :)), 'all'));
 end
 
+function test_highpass_response(tc)
+% ieeglab_highpass: FieldTrip's default Butterworth (order 6, two passes):
+% -6 dB at the cutoff, drifts removed, the band above kept; same as butter +
+% filtfilt away from the edges when the Signal Processing Toolbox is there.
+fs = 500; t = (0:60 * fs - 1) / fs; mid = 10 * fs:50 * fs;
+gain = @(f) local_amp(ieeglab_highpass(sin(2 * pi * f * t), fs, 1), f, t, mid);
+tc.verifyEqual(gain(1), 0.5, 'AbsTol', 0.02, '-6 dB at the cutoff after two passes');
+tc.verifyLessThan(gain(0.2), 1e-3, 'Drifts are removed');
+tc.verifyEqual(gain(10), 1, 'AbsTol', 1e-3, 'The band above is kept');
+X = randn(3, numel(t)); X(2, 100) = NaN;
+Y = ieeglab_highpass(X, fs, 1);
+tc.verifyTrue(isnan(Y(2, 100)) && nnz(isnan(Y)) == 1, 'Only the non-finite sample stays NaN');
+tc.verifyEqual(size(ieeglab_highpass(randn(2, 300, 4), fs, 1)), [2 300 4], 'Epochs filtered along time');
+E = randn(2, 300, 4); Y3 = ieeglab_highpass(E, fs, 1);
+tc.verifyEqual(Y3(:, :, 3), ieeglab_highpass(E(:, :, 3), fs, 1), 'AbsTol', 1e-12, 'Each epoch on its own');
+% the edges of a short epoch (a CCEP fit window: 0.95 s at 2048 Hz, shorter than
+% the cutoff's period): an offset and a slow drift are removed up to the ends,
+% and a 30 Hz signal is kept there (without the padding, errors of 0.6)
+fe = 2048; te = (0:1945) / fe; s30 = sin(2 * pi * 30 * te + 0.7);
+tc.verifyLessThan(max(abs(ieeglab_highpass(50 + s30, fe, 1) - s30)), 0.15, 'Offset removed up to the edges');
+tc.verifyLessThan(max(abs(ieeglab_highpass(s30 + 5 * sin(2 * pi * 0.2 * te + 1), fe, 1) - s30)), 0.5, ...
+    'A 0.2 Hz drift reduced at least tenfold up to the edges');
+if exist('butter', 'file') == 2 && license('test', 'Signal_Toolbox')
+    [z, p, k] = butter(6, 1 / (fs / 2), 'high');    % sections: the (b, a) form loses digits here
+    [sos, g] = zp2sos(z, p, k);
+    x = randn(1, numel(t));
+    ref = filtfilt(sos, g, x - mean(x));
+    y = ieeglab_highpass(x, fs, 1);
+    tc.verifyLessThan(max(abs(y(mid) - ref(mid))) / max(abs(ref(mid))), 1e-6);
+end
+end
+
+function test_fit_on_highpassed_copy_data_unfiltered(tc)
+% The unmixing is fitted on a 1 Hz high-passed copy (default): the same
+% decomposition as a fit on data high-passed beforehand, applied to the
+% unfiltered data (the output is the projector times the input).
+[E, ~, ~] = local_sim(8, 0);
+t = (0:E.pnts * E.trials - 1) / E.srate;
+E.data = E.data + single(reshape((1:E.nbchan)' * 20 .* sin(2 * pi * 0.1 * t), E.nbchan, E.pnts, E.trials));
+[~, A, info] = evalc('ieeglab_icaref(E, struct(''verbose'', false))');
+tc.verifyEqual(info.fit_highpass, 1);
+H = E; H.data = single(ieeglab_highpass(E.data, E.srate, 1));
+[~, ~, h] = evalc('ieeglab_icaref(H, struct(''fit_highpass'', 0, ''verbose'', false))');
+tc.verifyEqual(h.fit_highpass, 0);
+tc.verifyEqual(info.unmixing, h.unmixing, 'RelTol', 1e-3, 'Fitted on the high-passed copy');
+X0 = reshape(double(E.data), E.nbchan, []);
+P = info.mixing(:, ~info.broad) * info.unmixing(~info.broad, :);
+tc.verifyEqual(reshape(double(A.data), E.nbchan, []), P * X0, 'AbsTol', 1e-2, 'Applied to the unfiltered data');
+tc.verifyError(@() ieeglab_icaref(E, struct('fit_highpass', -1)), 'ieeglab_icaref:fitHighpass');
+[~, ~, com] = evalc('pop_ieeglab_reref(E, ''method'', ''ica'', ''fit_highpass'', 0)');
+tc.verifyTrue(contains(com, '''fit_highpass'', 0'));
+end
+
+function test_fit_does_not_see_the_stimulation(tc)
+% CCEP epochs: only the pre-stimulus window is filtered and fitted, so the
+% samples after it cannot change the decomposition
+[E, ~, ~] = local_sim(8, 0);
+E = local_ccep(E);
+[~, ~, a] = evalc('ieeglab_icaref(E, struct(''verbose'', false))');
+B = E; post = B.times > -50;
+B.data(:, post, :) = B.data(:, post, :) + 3000 * single(randn(size(B.data(:, post, :))));
+[~, ~, b] = evalc('ieeglab_icaref(B, struct(''verbose'', false))');
+tc.verifyEqual(b.unmixing, a.unmixing, 'AbsTol', 1e-9);
+end
+
 % -------------------------------------------------------------------------
+function m = local_amp(y, f, t, mid)
+% amplitude of the sinusoid of frequency f in y over the samples mid
+c = [sin(2 * pi * f * t(mid)); cos(2 * pi * f * t(mid))]' \ y(mid)';
+m = hypot(c(1), c(2));
+end
+
 function E = local_ccep(E)
 % Two stimulation sites taking turns, as pop_epoch records them
 sites = {'C2-C3', 'C5-C6'};

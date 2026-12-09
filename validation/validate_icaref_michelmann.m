@@ -24,19 +24,23 @@ function out = validate_icaref_michelmann(dataDir)
 % FieldTrip's settings, and the authors' lines are applied to it after
 % FieldTrip's sphere scaling. What is compared is the scaling, the test and
 % the projection, not the ICA itself (runica's own result).
-%   1. UCI29 depth leads, high-passed at 1 Hz (EEGLAB's FIR filter here; the
-%      authors' script uses FieldTrip's default): iEEGLAB with 'weights',
-%      'fieldtrip' and 'extended', 0 against the authors' lines; the counts of
-%      broad components with the other scalings of the same decomposition; and
-%      iEEGLAB's default (FieldTrip's scaling, extended runica) and the
-%      normalized weights of that decomposition on the unfiltered data, with
-%      how much of the data each removes.
+%   1. UCI29 depth leads, the authors' path: ICA fitted on a copy high-passed
+%      at 1 Hz (ieeglab_icaref's default, FieldTrip's default Butterworth) and
+%      applied to the unfiltered epochs. iEEGLAB with 'weights', 'fieldtrip'
+%      and 'extended', 0 against the authors' lines; the same with the copy
+%      filtered by FieldTrip's own ft_preproc_highpassfilter, when FieldTrip and
+%      the Signal Processing Toolbox are there (same design, other edges:
+%      filtfilt pads a few samples, ieeglab_highpass three periods of the
+%      cutoff, so their difference on whole epochs is mostly at the ends); the counts of broad components
+%      with the other scalings of the same decomposition; and iEEGLAB's default
+%      (FieldTrip's scaling, extended runica) and the normalized weights of that
+%      decomposition, with how much of the data each removes, also fitted
+%      without the high-pass for comparison.
 %   2. Simulation, 20 contacts: one source spread evenly over all contacts (a
 %      reference) and 19 local ones. Both must find the broad source and give
 %      the same re-referenced data, so the projection is compared where it
 %      removes something.
-% The authors apply the unmixing to the unfiltered data; iEEGLAB applies it to
-% the data it was fitted on, so part 1 compares both on the high-passed data.
+% Both apply the unmixing to the unfiltered data.
 %
 % Reference:
 %   Michelmann, S., Treder, M. S., Griffiths, B., Kerren, C., Roux, F.,
@@ -52,13 +56,14 @@ f = @(n) fullfile(dataDir, ['SubjectUCI29_' n '.mat']);
 EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_f'), 'types', {'*', 'SEEG'}, 'verbose', false);
 depth = ~startsWith({EEG.chanlocs.labels}, {'LPG', 'LTG'});
 D = pop_select(EEG, 'channel', find(depth));
-[~, Dhp] = evalc('pop_eegfiltnew(D, ''locutoff'', 1, ''plotfreqz'', 0)');
+X = reshape(double(D.data), D.nbchan, []);
 
 % ---------------- 1. UCI29, the authors' path ----------------
-[R1, i1] = ieeglab_icaref(Dhp, struct('weights', 'fieldtrip', 'extended', 0, 'verbose', false));
-c = local_authors(i1, reshape(double(Dhp.data), Dhp.nbchan, []));
-Y1 = reshape(double(R1.data), Dhp.nbchan, []);
-out.n_contacts = Dhp.nbchan;
+[R1, i1] = ieeglab_icaref(D, struct('weights', 'fieldtrip', 'extended', 0, 'fit_highpass', 1, 'verbose', false));
+c = local_authors(i1, X);
+Y1 = reshape(double(R1.data), D.nbchan, []);
+out.fit_highpass = i1.fit_highpass;
+out.n_contacts = D.nbchan;
 out.n_components = size(i1.mixing, 2);
 out.sphere_norm = i1.sphere_norm;
 out.broad_ieeglab = nnz(i1.broad);
@@ -70,7 +75,7 @@ out.data_max_rel_diff = max(abs(Y1(:) - c.X4a(:))) / max(abs(c.X4a(:)));
 aw = abs(i1.mixing);                                        % other scalings, same decomposition
 out.broad_raw_same_decomposition = nnz(local_p(aw, out.n_contacts) > 0.2);
 out.broad_normalized_same_decomposition = nnz(local_p(aw ./ mean(aw, 1), out.n_contacts) > 0.2);
-fprintf(['1. UCI29 depth leads, %d contacts, %d components (1 Hz high-pass, runica not extended, FieldTrip''s ' ...
+fprintf(['1. UCI29 depth leads, %d contacts, %d components (fitted on the 1 Hz copy, runica not extended, FieldTrip''s ' ...
     'sphere scaling, norm %.3g): broad iEEGLAB %d, authors'' code %d, same components %d; chi2 max relative ' ...
     'difference %.1e (smallest chi2 %.2f x the threshold); re-referenced data %.1e. Same decomposition, raw ' ...
     'weights: %d broad; normalized: %d.\n'], out.n_contacts, out.n_components, out.sphere_norm, ...
@@ -78,17 +83,47 @@ fprintf(['1. UCI29 depth leads, %d contacts, %d components (1 Hz high-pass, runi
     out.chi2_min_over_threshold, out.data_max_rel_diff, out.broad_raw_same_decomposition, ...
     out.broad_normalized_same_decomposition);
 
-[R2, i2] = ieeglab_icaref(D, struct('verbose', false));     % iEEGLAB's default, unfiltered data
+% the copy filtered by FieldTrip itself (ft_preproc_highpassfilter: 'but', order 6, two-pass, per trial)
+out.fieldtrip_filter_max_rel_diff = NaN; out.fieldtrip_filter_broad = NaN; out.fieldtrip_filter_same_components = NaN;
+out.fieldtrip_filter_error = '';
+try
+    ftDir = dir(fullfile(fileparts(which('eeglab')), 'plugins', 'Fieldtrip-lite*'));
+    if isempty(which('ft_preproc_highpassfilter')) && ~isempty(ftDir)
+        addpath(fullfile(ftDir(end).folder, ftDir(end).name, 'preproc'), fullfile(ftDir(end).folder, ftDir(end).name, 'utilities'));
+    end
+    Dft = D;
+    for k = 1:D.trials
+        Dft.data(:, :, k) = ft_preproc_highpassfilter(double(D.data(:, :, k)), D.srate, 1);
+    end
+    mine = ieeglab_highpass(D.data, D.srate, 1);
+    out.fieldtrip_filter_max_rel_diff = max(abs(mine(:) - double(Dft.data(:)))) / max(abs(double(Dft.data(:))));
+    [~, ift] = ieeglab_icaref(Dft, struct('weights', 'fieldtrip', 'extended', 0, 'fit_highpass', 0, 'verbose', false));
+    out.fieldtrip_filter_broad = nnz(ift.broad);
+    cft = local_authors(ift, X);
+    out.fieldtrip_filter_same_components = isequal(ift.broad(:), ~cft.local(:));
+catch err
+    out.fieldtrip_filter_error = err.message;      % at 1 Hz and 5000 Hz its (b, a) form is unstable
+    fprintf('   (FieldTrip''s filter not run: %s)\n', err.message);
+end
+fprintf(['   Copy filtered by FieldTrip''s ft_preproc_highpassfilter: largest difference from ieeglab_highpass ' ...
+    '%.1e of the range (mostly the epoch ends: other padding); %d broad, same as the authors'' lines %d.\n'], out.fieldtrip_filter_max_rel_diff, ...
+    out.fieldtrip_filter_broad, out.fieldtrip_filter_same_components);
+
+[R2, i2] = ieeglab_icaref(D, struct('verbose', false));     % iEEGLAB's default: fit on the 1 Hz copy
 [R3n, i3n] = ieeglab_icaref(D, struct('weights', 'normalized', 'decomposition', i2, 'verbose', false));
-X = reshape(double(D.data), D.nbchan, []);
+[~, i0] = ieeglab_icaref(D, struct('fit_highpass', 0, 'verbose', false));     % fitted without the high-pass
+[~, i0n] = ieeglab_icaref(D, struct('weights', 'normalized', 'decomposition', i0, 'verbose', false));
+out.nohp_default_broad = nnz(i0.broad);
+out.nohp_normalized_broad = nnz(i0n.broad);
 rmsRel = @(R) sqrt(mean((X(:) - reshape(double(R.data), [], 1)).^2)) / sqrt(mean(X(:).^2));
 out.default_broad = nnz(i2.broad);
 out.default_removed_rms_rel = rmsRel(R2);
 out.normalized_broad = nnz(i3n.broad);
 out.normalized_removed_rms_rel = rmsRel(R3n);
-fprintf(['   iEEGLAB''s default (FieldTrip''s scaling, extended runica, unfiltered data): %d of %d broad, ' ...
-    'removing %.3f of the data''s RMS; normalized weights: %d, removing %.3f.\n'], out.default_broad, ...
-    numel(i2.broad), out.default_removed_rms_rel, out.normalized_broad, out.normalized_removed_rms_rel);
+fprintf(['   iEEGLAB''s default (FieldTrip''s scaling, extended runica, fitted on the 1 Hz copy): %d of %d broad, ' ...
+    'removing %.3f of the data''s RMS; normalized weights: %d, removing %.3f. Fitted without the high-pass: ' ...
+    '%d and %d.\n'], out.default_broad, numel(i2.broad), out.default_removed_rms_rel, out.normalized_broad, ...
+    out.normalized_removed_rms_rel, out.nohp_default_broad, out.nohp_normalized_broad);
 
 % ---------------- 2. simulation with a known broad source ----------------
 rs = RandStream('mt19937ar', 'Seed', 3);

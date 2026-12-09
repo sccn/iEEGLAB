@@ -8,7 +8,10 @@ function [EEG, info] = ieeglab_icaref(EEG, opt)
 % Independent component analysis unmixes the linear superposition of sources on
 % the contacts, which is what re-referencing tries to undo. Following the
 % procedure of Michelmann et al. (2018, steps 1-3 and 4a):
-%   1. ICA (EEGLAB's runica) on the good contacts;
+%   1. ICA (EEGLAB's runica) on the good contacts, fitted on a copy of the data
+%      high-passed at 1 Hz (as the authors' script; the design of FieldTrip's
+%      default filter, with longer padding at the edges); the unmixing is then
+%      applied to the unfiltered data;
 %   2. for every column of the absolute mixing matrix (the component's weights
 %      on the contacts), a chi-square statistic of its departure from a uniform
 %      distribution, with one degree of freedom fewer than contacts (the
@@ -47,8 +50,8 @@ function [EEG, info] = ieeglab_icaref(EEG, opt)
 %                'normalized': each column divided by its mean, so the
 %                test measures only how unevenly the component is spread over the
 %                contacts (chi2 = n x CV^2 of the weights). It flags far more
-%                components as broad: 46 of 56 against 0 on FieldTrip's UCI29
-%                depth leads, 70 of 198 against 6 on ds004696 sub-02, where it
+%                components as broad: 45 of 56 against 0 on FieldTrip's UCI29
+%                depth leads, 49 of 198 against 14 on ds004696 sub-02, where it
 %                removed most of the signal and made contacts without a published
 %                response respond. 'raw': the mixing matrix as runica gives it
 %                (units of the data: on microvolt iEEG nearly every component
@@ -62,9 +65,19 @@ function [EEG, info] = ieeglab_icaref(EEG, opt)
 %                spaced, estimate the unmixing (ICA is spatial: the order of
 %                samples does not matter). Default max(100000, 20 x contacts^2).
 %
+%   .fit_highpass  cutoff (Hz) of the high-pass applied to the copy of the data
+%                the unmixing is fitted on. Default 1, as the authors' script and
+%                the usual practice for ICA: slow drifts are large and not
+%                stationary, and degrade the decomposition. Zero-phase
+%                Butterworth, order 6 (ieeglab_highpass, the design of FieldTrip's
+%                default);
+%                on epochs, each epoch's fit window is filtered on its own, so
+%                the stimulation never enters the filter. The re-referenced data
+%                stay unfiltered. 0 fits on the data as they are (e.g. already
+%                high-passed).
+%
 % Continuous data are accepted, except stimulation (CCEP) data, whose pulses
-% would drive the decomposition: segment those first. High-pass the data
-% (about 1 Hz) before ICA, as usual.
+% would drive the decomposition: segment those first.
 %   .extended    runica 'extended' option. Default 1 (as pop_runica).
 %   .reproducible  true (default) runs runica with its random seed fixed
 %                ('rndreset' 'no'), so the same data give the same result; false
@@ -79,7 +92,7 @@ function [EEG, info] = ieeglab_icaref(EEG, opt)
 %
 % Output info: rank, n_components, broad (logical per component), chi2, p,
 % mixing (contacts x components) and unmixing, sphere_norm, channels (the
-% contacts used), fit_window_ms.
+% contacts used), fit_window_ms, fit_highpass.
 %
 % Reference:
 %   Michelmann, S., Treder, M. S., Griffiths, B., Kerren, C., Roux, F.,
@@ -91,7 +104,8 @@ function [EEG, info] = ieeglab_icaref(EEG, opt)
 % Cedric Cannard, iEEGLAB, 2026
 
 if nargin < 2 || isempty(opt), opt = struct(); end
-def = struct('rank', [], 'p_broad', 0.2, 'weights', 'fieldtrip', 'fit_window', [], 'extended', 1, 'reproducible', true, ...
+def = struct('rank', [], 'p_broad', 0.2, 'weights', 'fieldtrip', 'fit_window', [], 'fit_highpass', 1, ...
+    'extended', 1, 'reproducible', true, ...
     'bad_channels', [], 'verbose', true, 'max_fit_samples', [], 'decomposition', []);
 for f = fieldnames(def)'
     if ~isfield(opt, f{1}), opt.(f{1}) = def.(f{1}); end
@@ -99,6 +113,11 @@ end
 opt.weights = lower(char(opt.weights));
 if ~ismember(opt.weights, {'fieldtrip', 'normalized', 'raw'})
     error('ieeglab_icaref:weights', 'weights must be ''fieldtrip'' (default), ''normalized'' or ''raw''.');
+end
+if isempty(opt.fit_highpass), opt.fit_highpass = 0; end
+if ~(isscalar(opt.fit_highpass) && isfinite(opt.fit_highpass) && opt.fit_highpass >= 0 && ...
+        opt.fit_highpass < EEG.srate / 2)
+    error('ieeglab_icaref:fitHighpass', 'fit_highpass must be 0 (none) or a cutoff below %g Hz.', EEG.srate / 2);
 end
 if isempty(which('runica'))
     error('ieeglab_icaref:noRunica', 'runica (EEGLAB) is not on the path. Start EEGLAB first.');
@@ -141,6 +160,7 @@ if ~isempty(opt.decomposition)
     end
     U = D.unmixing; A = D.mixing; sNorm = D.sphere_norm;
     r = size(U, 1); estRank = D.estimated_rank; opt.fit_window = D.fit_window_ms;
+    if isfield(D, 'fit_highpass'), opt.fit_highpass = D.fit_highpass; else, opt.fit_highpass = 0; end
     if ~continuous, X = double(EEG.data); end
     prevThreads = maxNumCompThreads;
 else
@@ -157,15 +177,41 @@ else
     if nnz(fitIdx) < 10
         error('ieeglab_icaref:fitWindow', 'The fit window [%g %g] ms holds fewer than 10 samples.', opt.fit_window);
     end
+    hp = opt.fit_highpass > 0;
     if continuous
-        % evenly spaced samples, without copying the whole recording to double
+        % evenly spaced samples, without copying the whole recording to double;
+        % with the high-pass, a few contacts at a time are filtered whole
         if isempty(opt.max_fit_samples), opt.max_fit_samples = max(1e5, 20 * nGood^2); end
         idx = find(fitIdx);
         idx = idx(1:ceil(numel(idx) / opt.max_fit_samples):end);
-        Xfit = double(EEG.data(good, idx));
+        if hp
+            Xfit = zeros(nGood, numel(idx));
+            for c0 = 1:8:nGood
+                rows = c0:min(nGood, c0 + 7);
+                Y = ieeglab_highpass(EEG.data(good(rows), :), EEG.srate, opt.fit_highpass);
+                Xfit(rows, :) = Y(:, idx);
+            end
+            clear Y
+        else
+            Xfit = double(EEG.data(good, idx));
+        end
     else
         X = double(EEG.data);
-        Xfit = reshape(X(good, fitIdx, :), nGood, []);
+        if hp
+            % each epoch's fit window filtered on its own (the samples after it,
+            % such as the stimulation, never enter the filter)
+            % (in blocks of epochs: the padded copy is three times the window)
+            win = find(t >= opt.fit_window(1) & t <= opt.fit_window(2));
+            Xw = zeros(nGood, numel(win), size(X, 3));
+            for e0 = 1:32:size(X, 3)
+                ee = e0:min(size(X, 3), e0 + 31);
+                Xw(:, :, ee) = ieeglab_highpass(X(good, win, ee), EEG.srate, opt.fit_highpass);
+            end
+            Xfit = reshape(Xw(:, fitIdx(win), :), nGood, []);
+            clear Xw
+        else
+            Xfit = reshape(X(good, fitIdx, :), nGood, []);
+        end
     end
 
     % ---- effective rank of the data used for the fit
@@ -248,12 +294,13 @@ EEG.ref = 'ICA re-referencing (Michelmann et al., 2018)';
 info = struct('method', 'ica', 'rank', r, 'estimated_rank', estRank, 'n_components', r, ...
     'broad', broad, 'chi2', chi2, 'p', p, 'p_broad', opt.p_broad, 'weights', opt.weights, ...
     'mixing', A, 'unmixing', U, 'sphere_norm', sNorm, 'channels', {labels(good)}, ...
-    'fit_window_ms', opt.fit_window, 'reproducible', opt.reproducible);
+    'fit_window_ms', opt.fit_window, 'fit_highpass', opt.fit_highpass, 'reproducible', opt.reproducible);
 if ~isfield(EEG, 'ieeglab'), EEG.ieeglab = struct(); end
 EEG.ieeglab.car = info;
 if opt.verbose
     fprintf(['[ICA ref] %d good contacts, rank %d (estimated %d); %d of %d components broad ' ...
-        '(p > %g) removed; fit on %g to %g ms.\n'], nGood, r, estRank, nnz(broad), r, opt.p_broad, opt.fit_window);
+        '(p > %g) removed; fit on %g to %g ms%s.\n'], nGood, r, estRank, nnz(broad), r, opt.p_broad, opt.fit_window, ...
+        iff(opt.fit_highpass > 0, sprintf(', high-passed at %g Hz', opt.fit_highpass), ''));
 end
 end
 

@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **ICA re-referencing fits on a 1 Hz high-passed copy** (`ieeglab_icaref`,
+  `pop_ieeglab_reref`), as the authors' script (Michelmann et al., 2018) and the
+  usual practice for ICA; the unmixing is applied to the unfiltered data, which
+  stay unfiltered. On epochs, each epoch's fit window is filtered on its own,
+  so the stimulation never enters the filter. New option `'fit_highpass'`
+  (Hz; default 1, 0 for none). The filter, `ieeglab_highpass`, has the design
+  of FieldTrip's default high-pass (Butterworth, order 6, two-pass), built as
+  second-order sections with no toolbox: FieldTrip's own form of it is unstable
+  at 1 Hz on data sampled at 5000 Hz, and ill-conditioned at 2048 Hz. The edges
+  are handled differently: each row is padded with its mirror image over three
+  periods of the cutoff, where FieldTrip (filtfilt) pads a few samples, so on
+  short epochs the two differ near the ends.
+
+### Validation
+
+- **ds004696: all eight participants.** The published decisions are read as the
+  paper makes them (`ds004696_published`): the pairs whose contact and
+  stimulation site lie in the paper's limbic areas, Benjamini-Yekutieli over
+  these pairs. Only the trials at 4 and 6 mA are used, as in the paper
+  (`ds004696_paper_events`). `figures_participants.py` summarises every
+  participant (mean over participants, 95% t-interval).
+- **Decisions without CRP's response duration** (`tfce_schemes_ds004696`):
+  threshold-free cluster enhancement along time, exact sign-flip test per pair,
+  Benjamini-Hochberg across the published pairs.
+
 ## 1.3.1 (2026-12-07)
 
 ### New
