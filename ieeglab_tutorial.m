@@ -81,8 +81,8 @@ EEG = ieeglab_preprocess(EEG, struct( ...
 % it on real data, the stimulated pair, 2 contacts on each side of it and the
 % bad contacts are left out, with the sensitive cutoff. A plain common average and ICA
 % re-referencing (Michelmann et al., 2018: components spread uniformly over the
-% contacts are removed) are kept for comparison; for an ICA analysis, high-pass
-% at about 1 Hz first (help ieeglab_icaref).
+% contacts are removed; the ICA is fitted on a copy of the data high-passed at
+% 1 Hz) are kept for comparison.
 EEG_car = pop_ieeglab_reref(EEG, 'method', 'car');
 EEG_ica = pop_ieeglab_reref(EEG, 'method', 'ica');
 EEG     = pop_ieeglab_reref(EEG, 'method', 'carla');
@@ -131,6 +131,18 @@ EEG = pop_ieeglab_spectral(EEG, 'type', 'spectrum', 'plot', show_figures);
 % channels and are removed.
 EEG_bip = pop_ieeglab_reref(EEG, 'method', 'bipolar');
 EEG_bip = pop_ieeglab_spectral(EEG_bip, 'type', 'timefreq', 'plot', show_figures);
+
+%% A12. Laplacian reference, basis profile curves, phase consistency
+% Menu: iEEGLAB > iEEG re-referencing > Laplacian (each contact minus the mean of
+% its neighbours on the lead; Li et al., 2018), > Basis profile curves of one
+% channel (the response shapes that the sites evoke there; Miller et al., 2021)
+% and > Phase consistency across trials (does it rise after the pulse at one
+% site, and does power rise too?). These are short examples: the wiki page
+% "Laplacian, basis profile curves, phase" runs them on the full recording.
+EEG_lap = pop_ieeglab_reref(EEG_car, 'method', 'laplacian');
+EEG_car = pop_ieeglab_bpc(EEG_car, 'channel', 'RA10', 'plot', show_figures);
+EEG_car = pop_ieeglab_phase(EEG_car, 'condition', 'RA3-RA4', 'freqs', 4:2:12, 'band', [4 12], ...
+    'window', [100 500], 'plot', show_figures);
 
 %% ===== Part B: ECoG =====================================================
 

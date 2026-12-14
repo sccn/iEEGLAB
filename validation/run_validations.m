@@ -3,7 +3,7 @@ function run_validations(outDir, varargin)
 %       files that validation/figures/figures_validations.py draws.
 %
 % Usage:
-%   run_validations(outDir, 'fieldtrip', uci29Dir, 'crp', crpDir, ...
+%   run_validations(outDir, 'fieldtrip', uci29Dir, 'laplacian_phase', uci29Dir, 'crp', crpDir, ...
 %       'erdetect', {ds004080Dir, erdetectDir}, 'ica', uci29Dir, ...
 %       'carla', {ds004977Dir, carlaDir, mnlDir})
 %
@@ -11,6 +11,7 @@ function run_validations(outDir, varargin)
 % download.
 %   'fieldtrip'  validate_fieldtrip_uci29: fieldtrip_uci29_figure.mat and
 %                fieldtrip_uci29_band_stats.tsv
+%   'laplacian_phase'  validate_laplacian_phase_uci29: validate_laplacian_phase_uci29_out.mat
 %   'crp'        validate_crp_scripts: crp_vs_crp_scripts.tsv
 %   'erdetect'   validate_erdetect_ds004080: validate_erdetect_ds004080_out.mat
 %   'ica'        validate_icaref_michelmann: validate_icaref_michelmann_out.mat
@@ -24,7 +25,7 @@ function run_validations(outDir, varargin)
 %
 % Cedric Cannard, iEEGLAB, 2026
 
-g = struct('fieldtrip', [], 'crp', [], 'erdetect', [], 'ica', [], 'carla', []);
+g = struct('fieldtrip', [], 'laplacian_phase', [], 'crp', [], 'erdetect', [], 'ica', [], 'carla', []);
 if mod(numel(varargin), 2), error('run_validations:args', 'Options come in name-value pairs.'); end
 for k = 1:2:numel(varargin)
     f = lower(char(varargin{k}));
@@ -42,6 +43,10 @@ if ~isempty(g.fieldtrip)
     T = out.stats; out.stats = []; out = rmfield(out, 'stats_info');
     save(fullfile(outDir, 'fieldtrip_uci29_figure.mat'), '-struct', 'out', '-v7');
     writetable(T, fullfile(outDir, 'fieldtrip_uci29_band_stats.tsv'), tsv{:});
+end
+if ~isempty(g.laplacian_phase)
+    out = validate_laplacian_phase_uci29(g.laplacian_phase); %#ok<NASGU> saved by name
+    save(fullfile(outDir, 'validate_laplacian_phase_uci29_out.mat'), 'out');
 end
 if ~isempty(g.crp)
     T = validate_crp_scripts(g.crp);

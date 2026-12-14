@@ -4,4 +4,5 @@
 - [FieldTrip tutorial data](3-FieldTrip-tutorial-data.md)
 - [Re-referencing compared](4-Re-referencing-compared.md)
 - [CARLA (ds004977)](5-CARLA-ds004977.md)
+- [Laplacian, profile curves, phase](6-Laplacian-profile-curves-phase.md)
 - [README](https://github.com/sccn/iEEGLAB#readme)

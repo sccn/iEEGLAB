@@ -14,6 +14,7 @@ opens, and the same step from the command line.
 | [FieldTrip tutorial data](3-FieldTrip-tutorial-data.md) | FieldTrip's SubjectUCI29 (205 MB download) | FieldTrip epochs, common average of the grids, bipolar depth leads, high-frequency activity tested against baseline, the comparison with FieldTrip |
 | [Re-referencing compared](4-Re-referencing-compared.md) | ds004696 sub-02, full recording | Six re-referencing schemes against the published CRP of this participant |
 | [CARLA on its authors' data](5-CARLA-ds004977.md) | ds004977 sub-1, run 2 (304 MB download) | CARLA with its authors' settings on the recording of their Figure 5, against the common average of all good channels |
+| [Laplacian, basis profile curves, phase](6-Laplacian-profile-curves-phase.md) | ds004696 sub-02, full recording | The Laplacian reference, basis profile curves of one contact, phase consistency across trials and power |
 
 Each page also opens from **Help > iEEGLAB documentation** in EEGLAB. The same steps, with a checklist, are in
 `iEEGLAB_GUI_walkthrough.html` in the plugin folder (also in that menu), and the first two tutorials as one script in

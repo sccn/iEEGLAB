@@ -42,6 +42,28 @@ tc.verifyEmpty(B.icaweights, 'An ICA decomposition of the old channels must not 
 tc.verifyEqual(B.ieeglab.montage.method, 'bipolar');
 end
 
+function test_lead_with_one_contact_and_duplicates(tc)
+% A lead left with one contact is listed as skipped, not an error; two
+% channels with the same lead and number are an error
+EEG = eeg_emptyset(); fs = 100; rng(1);
+L = {'A1', 'A2', 'A3', 'B1'};
+EEG.data = single(randn(4, 50)); EEG.nbchan = 4; EEG.pnts = 50; EEG.trials = 1; EEG.srate = fs;
+EEG.xmin = 0; EEG.xmax = 49 / fs; EEG.times = (0:49) / fs * 1000;
+EEG.chanlocs = struct('labels', L, 'type', 'SEEG');
+for m = {'bipolar', 'laplacian'}
+    M = ieeglab_montage(EEG, m{1});
+    tc.verifyTrue(any(M.skipped.item == "B1"), m{1});
+    tc.verifyNumElements(M.labelnew, 2 + strcmp(m{1}, 'laplacian'));
+    D = EEG; D.chanlocs(4).labels = 'A02';
+    tc.verifyError(@() ieeglab_montage(D, m{1}), 'ieeglab_montage:duplicateContacts');
+end
+% results computed on the old channels do not stay
+EEG.ieeglab = struct('bpc', 1, 'phase', 2, 'opt', 3);
+[~, N] = evalc('ieeglab_apply_montage(EEG, ieeglab_montage(EEG, ''laplacian''))');
+tc.verifyFalse(any(isfield(N.ieeglab, {'bpc', 'phase'})));
+tc.verifyTrue(isfield(N.ieeglab, 'opt'));
+end
+
 function test_grid_row_end_not_paired(tc)
 % A 2 x 4 grid numbered row by row: G4 and G5 are consecutive numbers but not
 % neighbours. With coordinates they are not paired; spacing_factor 0 pairs them.
@@ -307,6 +329,55 @@ function k = local_baseline_idx(times, period)
 [~, i0] = min(abs(double(times) - period(1)));
 [~, i1] = min(abs(double(times) - period(2)));
 k = i0:i1;
+end
+
+function test_laplacian_weights_ends_and_data(tc)
+% Each contact minus the mean of its neighbours; ends subtract their one
+% neighbour ('one') or are left out ('drop'); a bad contact is no neighbour;
+% the channel keeps the contact's name and position.
+labels = {'RA1','RA2','RA3','RA4','RA5','RB1','RB2','ECG1'};
+types  = [repmat({'SEEG'}, 1, 7) {'ECG'}];
+xyz = [(0:4)' * 3.5, zeros(5, 2); (0:1)' * 3.5, 10 * ones(2, 1), zeros(2, 1); 0 0 50];
+EEG = local_eeg(labels, types, xyz, 400, 3);
+EEG.chanlocs(4).status = 'bad';                              % RA4
+M = ieeglab_montage(EEG, 'laplacian');
+tc.verifyEqual(M.method, 'laplacian');
+tc.verifyEqual(M.labelnew, {'RA1','RA2','RA3','RB1','RB2'}, 'RA4 is bad, so RA5 has no neighbour left.');
+[~, B] = evalc('ieeglab_apply_montage(EEG, M)');
+X = double(EEG.data); Y = double(B.data);
+tc.verifyEqual(Y(2, :, :), X(2, :, :) - (X(1, :, :) + X(3, :, :)) / 2, 'AbsTol', 1e-4, 'RA2 - (RA1 + RA3)/2');
+tc.verifyEqual(Y(1, :, :), X(1, :, :) - X(2, :, :), 'AbsTol', 1e-4, 'end: RA1 - RA2');
+tc.verifyEqual(Y(3, :, :), X(3, :, :) - X(2, :, :), 'AbsTol', 1e-4, 'RA3 next to the bad RA4: RA3 - RA2');
+tc.verifyEqual([B.chanlocs(2).X B.chanlocs(2).Y B.chanlocs(2).Z], [3.5 0 0], 'AbsTol', 1e-12);
+tc.verifyEqual(B.ref, 'laplacian');
+tc.verifyEqual(B.chanlocs(2).contacts, 'RA2, RA1, RA3');
+Md = ieeglab_montage(EEG, 'laplacian', 'ends', 'drop');
+tc.verifyEqual(Md.labelnew, {'RA2'}, 'Only RA2 has two neighbours.');
+tc.verifyTrue(any(contains(Md.skipped.reason, 'one neighbour only')));
+tc.verifyEqual(sum(Md.tra, 2), 0, 'AbsTol', 1e-12, 'Each row sums to zero: a common reference cancels.');
+end
+
+function test_laplacian_stimulated_contact_reaches_neighbours(tc)
+% Stimulating RA2-RA3: every Laplacian channel that uses RA2 or RA3 (RA1 to
+% RA4) is stimulated and left out of that site's tests; RA5 is not.
+labels = {'RA1','RA2','RA3','RA4','RA5'};
+EEG = local_eeg(labels, repmat({'SEEG'}, 1, 5), (0:4)' * [3.5 0 0], 300, 4, {'RA2-RA3'});
+[~, B] = evalc('pop_ieeglab_reref(EEG, ''method'', ''laplacian'')');
+[~, stimIdx] = ieeglab_epoch_sites(B);
+tc.verifyEqual(sort(stimIdx{1})', [1 2 3 4]);
+tc.verifyEqual(ieeglab_detect_mode(B), 'ccep');
+end
+
+function test_laplacian_grid_row_end(tc)
+% On a grid numbered row by row the end of a row is no neighbour (with
+% coordinates); G4 then has G3 only.
+[gx, gy] = meshgrid(0:3, 0:1);
+xyz = [reshape(gx', [], 1) reshape(gy', [], 1) zeros(8, 1)] * 10;
+EEG = local_eeg(arrayfun(@(k) sprintf('G%d', k), 1:8, 'UniformOutput', false), repmat({'ECOG'}, 1, 8), xyz, 200, 1);
+M = ieeglab_montage(EEG, 'laplacian');
+r = strcmp(M.labelnew, 'G4');
+tc.verifyEqual(M.tra(r, strcmp(M.labelold, 'G5')), 0, 'G5 starts the next row.');
+tc.verifyEqual(M.tra(r, strcmp(M.labelold, 'G3')), -1);
 end
 
 function EEG = local_eeg(labels, types, xyz, T, N, epochTypes)

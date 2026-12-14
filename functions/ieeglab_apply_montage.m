@@ -18,7 +18,7 @@ function EEG = ieeglab_apply_montage(EEG, M, verbose)
 %            coordinates. Spherical fields, which iEEG coordinates do not use,
 %            are emptied rather than left describing the old contact.
 %   status   'bad' if any contact it uses is marked bad
-%   ref      'bipolar' or 'montage', as EEG.ref (the contacts subtracted from
+%   ref      'bipolar', 'laplacian' or 'montage', as EEG.ref (the contacts subtracted from
 %            each channel are in EEG.ieeglab.montage)
 %   contacts the contacts it uses, positive first ('RA3, RA2, RA4')
 %
@@ -70,7 +70,7 @@ if isfield(old, 'status')
 end
 [oldContacts, oldOwner] = ieeglab_label_contacts(old);   % contacts behind the old channels
 spherical = intersect(fieldnames(old), {'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius', 'sph_theta_besa', 'sph_phi_besa'});
-if strcmp(M.method, 'bipolar'), refName = 'bipolar'; else, refName = 'montage'; end
+if ismember(M.method, {'bipolar', 'laplacian'}), refName = M.method; else, refName = 'montage'; end
 for r = numel(newLabels):-1:1
     pos = find(A(r, :) > 0);
     neg = find(A(r, :) < 0);
@@ -112,7 +112,7 @@ for f = {'icaweights', 'icasphere', 'icawinv', 'icachansind', 'icaact'}
     if isfield(EEG, f{1}), EEG.(f{1}) = []; end
 end
 if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
-stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'baseline_not_flat'});
+stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase', 'baseline_not_flat'});
 if ~isempty(stale), EEG.ieeglab = rmfield(EEG.ieeglab, stale); end
 
 M.labelold = cellstr(labels(inUse));
@@ -123,6 +123,10 @@ EEG.ref = refName;
 
 if verbose
     fprintf('[montage] %s: %d contacts -> %d channels.\n', M.method, nnz(inUse), EEG.nbchan);
+    if strcmp(M.method, 'laplacian')
+        fprintf(['[montage] Please cite: Li, G., et al. (2018). Optimal referencing for stereo-electroencephalographic\n' ...
+                 '          (SEEG) recordings. NeuroImage, 183, 327-335.\n']);
+    end
     notUsed = labels(~inUse);
     if ~isempty(notUsed)
         fprintf('[montage] Left out (%d): %s\n', numel(notUsed), strjoin(notUsed, ', '));

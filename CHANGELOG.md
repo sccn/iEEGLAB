@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+### Added
+
+- **Laplacian re-referencing** (`ieeglab_montage(EEG, 'laplacian')`,
+  `pop_ieeglab_reref(EEG, 'method', 'laplacian')`): each contact minus the
+  mean of its neighbours on its lead (RA2 - (RA1 + RA3)/2), as the Laplacian
+  of stereo-EEG (Li et al., 2018). The channel keeps the contact's name and
+  position. Bad contacts are no neighbours; a contact with one neighbour (the
+  ends of a lead) subtracts it, or is left out with `'ends', 'drop'`. On grids
+  and strips the end of a row is no neighbour (`'spacing_factor'`, as for
+  bipolar). A stimulated contact reaches every channel that uses it.
+- **Phase consistency across trials** (`ieeglab_phase`): inter-trial phase
+  coherence (total, and with the average response removed) and pairwise phase
+  consistency (Vinck et al., 2010) per contact, frequency and time, with the
+  time-frequency transform of `ieeglab_spectral`. A permutation test that
+  swaps each trial's window and baseline phases, paired at one lag for every
+  time and frequency, tests a rise of phase consistency, with the false
+  discovery rate over contacts; the same test on band power says whether
+  power rises too. Contacts where only phase consistency rises are marked
+  (`phase_only`): compatible with a phase reset, or with an added response too
+  weak for its power to be detected.
+  Stimulation data are tested per stimulation site, without its contacts.
+  Menu *Phase consistency across trials (ITPC)* (`pop_ieeglab_phase`), with
+  a figure (`ieeglab_plot_phase`): coherence and induced coherence of one
+  contact over time and frequency, power, and every contact's change of phase
+  consistency against its change of power.
+- **Basis profile curves** (`ieeglab_bpc`, Miller et al., 2021): at one
+  recording channel, the few response shapes that stimulation of different
+  sites evokes, and which sites evoke each. Single-trial cross-projections give
+  a significance matrix of the sites; non-negative matrix factorization, with
+  the number of components reduced until their overlap is low enough, clusters the
+  sites; the first principal direction of each cluster's trials is its curve.
+  Each trial's projection weight, noise, signal-to-noise and explained variance
+  are returned, per trial and per site, with a t-test of each site's
+  signal-to-noise. Trials that stimulate the channel itself are left out. The
+  defaults follow the authors' code (MultimodalNeuroimagingLab/bpc_jupyter):
+  15 to 1000 ms, each trial's mean over -500 to -50 ms subtracted, fewer
+  components until the sum of their overlaps is at most 1 (`'overlap', 'max'`
+  gives the rule the paper writes: largest overlap below 0.5); two differ, 100
+  random starts instead of 20 and at least 5 trials per site. Menu *Basis
+  profile curves of one channel (CCEP)* (`pop_ieeglab_bpc`), with a figure
+  (`ieeglab_plot_bpc`): the significance matrix, the curves, each site's
+  signal-to-noise, and the sites in 3D coloured by curve.
+- `validation/validate_bpc_authors.m` and `.py`: basis profile curves against
+  the authors' code, on the same trials.
+- `validation/validate_laplacian_phase_uci29.m`: the Laplacian against FieldTrip's
+  montage; phase consistency against its definitions and EEGLAB's inter-trial
+  coherence.
+- Laplacian, basis profile curves and phase consistency print their reference.
+
 ### Changed
 
 - **ICA re-referencing fits on a 1 Hz high-passed copy** (`ieeglab_icaref`,
@@ -16,6 +65,13 @@
   are handled differently: each row is padded with its mirror image over three
   periods of the cutoff, where FieldTrip (filtfilt) pads a few samples, so on
   short epochs the two differ near the ends.
+
+### Fixed
+
+- **Bipolar montage with a lead of one contact** (`ieeglab_montage`): a lead left
+  with a single usable contact stopped the montage with an indexing error; the
+  contact is now listed as skipped. Two channels with the same lead and number
+  (A1 and A01) now give an error that names them.
 
 ### Validation
 

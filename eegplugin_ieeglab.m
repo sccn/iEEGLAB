@@ -47,6 +47,8 @@ cb_preprocess = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_preprocess(EEG);
 cb_reref      = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_reref(EEG);'      catch_strings.new_and_hist];
 cb_spectral   = [try_strings.no_check '[~, LASTCOM] = pop_ieeglab_spectral(EEG);'    catch_strings.add_to_hist];   % figures only: the dataset is unchanged
 cb_stats      = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_stats_subject(EEG);'  catch_strings.new_and_hist];
+cb_phase      = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_phase(EEG);'      catch_strings.new_and_hist];
+cb_bpc        = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_bpc(EEG);'        catch_strings.new_and_hist];
 cb_matrix     = [try_strings.no_check 'LASTCOM = pop_ieeglab_ccep_matrix(EEG);' catch_strings.add_to_hist];
 cb_crp        = [try_strings.no_check 'LASTCOM = ieeglab_plot_crp(EEG);' catch_strings.add_to_hist];
 cb_topo       = [try_strings.no_check 'LASTCOM = pop_ieeglab_topoplot(EEG);' catch_strings.add_to_hist];
@@ -83,12 +85,14 @@ uimenu(menu_root, 'Label', 'Load electrode coordinates and events', 'Callback', 
 uimenu(menu_root, 'Label', 'Choose brain surfaces', 'Callback', cb_surfaces, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'Visualize electrodes', 'Callback', cb_vis_elec, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'Preprocess iEEG data', 'Callback', cb_preprocess, 'userdata', ondata);
-uimenu(menu_root, 'Label', 'iEEG re-referencing (common average, CARLA, ICA, bipolar, montage)', 'Callback', cb_reref, 'userdata', ondata);
+uimenu(menu_root, 'Label', 'iEEG re-referencing (common average, CARLA, ICA, bipolar, Laplacian, montage)', 'Callback', cb_reref, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'Frequency analysis (spectra, time-frequency, band power)', 'Callback', cb_spectral, 'userdata', ondata);
 % Epoched data only (greyed out until Preprocess iEEG data has segmented the data)
 uimenu(menu_root, 'Label', 'Plot average of epochs, every channel (heatmap)', 'Callback', cb_heatmap, 'Separator', 'on', 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'CCEP analysis (N1, CRP, connectivity)', 'Callback', cb_stats, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'Plot CRP of one site and contact', 'Callback', cb_crp, 'userdata', onepoch);
+uimenu(menu_root, 'Label', 'Basis profile curves of one channel (CCEP)', 'Callback', cb_bpc, 'userdata', onepoch);
+uimenu(menu_root, 'Label', 'Phase consistency across trials (ITPC)', 'Callback', cb_phase, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'Plot connectivity matrix', 'Callback', cb_matrix, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'Plot electrode values on brain', 'Callback', cb_topo, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'Export results (TSV / JSON / MAT)', 'Callback', cb_export, 'Separator', 'on', 'userdata', onepoch);
@@ -118,7 +122,8 @@ end
 % exist, rather than at click time. ieeglab_stats_subject was missing for months
 % because nothing checked this.
 for f = {'pop_ieeglab_import','ieeglab_import_fieldtrip','ieeglab_load','pop_ieeglab_surfaces','ieeglab_vis_elec','ieeglab_preprocess','pop_ieeglab_reref','pop_ieeglab_spectral', ...
-         'ieeglab_stats_subject','pop_ieeglab_ccep_matrix','pop_ieeglab_topoplot','ieeglab_export','ieeglab_plot_heatmap','ieeglab_plot_crp'}
+         'ieeglab_stats_subject','pop_ieeglab_ccep_matrix','pop_ieeglab_topoplot','ieeglab_export','ieeglab_plot_heatmap','ieeglab_plot_crp', ...
+         'pop_ieeglab_phase','pop_ieeglab_bpc'}
     if isempty(which(f{1}))
         warning('eegplugin_ieeglab:missingCallback', ...
             'iEEGLAB menu item calls %s, which is not on the path. That menu item will fail.', f{1});
@@ -172,6 +177,7 @@ fns = {'pop_ieeglab_import', 'Import raw recording'; 'ieeglab_import_fieldtrip',
        'pop_ieeglab_reref', 'iEEG re-referencing'; 'pop_ieeglab_spectral', 'Frequency analysis'; ...
        'ieeglab_plot_heatmap', 'Average of epochs (heatmap)'; ...
        'ieeglab_stats_subject', 'CCEP analysis'; 'ieeglab_plot_crp', 'CRP of one site and contact'; ...
+       'pop_ieeglab_bpc', 'Basis profile curves'; 'pop_ieeglab_phase', 'Phase consistency across trials'; ...
        'pop_ieeglab_ccep_matrix', 'Connectivity matrix'; ...
        'pop_ieeglab_topoplot', 'Electrode values on brain'; 'ieeglab_export', 'Export results'};
 for k = 1:size(fns, 1)

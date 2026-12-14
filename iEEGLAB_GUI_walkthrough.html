@@ -112,6 +112,7 @@
     <button type="button" role="tab" data-tab="fieldtrip" aria-selected="false">FieldTrip tutorial data</button>
     <button type="button" role="tab" data-tab="refs" aria-selected="false">Re-referencing compared</button>
     <button type="button" role="tab" data-tab="carla" aria-selected="false">CARLA on its authors' data</button>
+    <button type="button" role="tab" data-tab="more" aria-selected="false">Laplacian, profile curves, phase</button>
   </div>
 
   <div class="progress" role="status" aria-live="polite">
@@ -872,6 +873,75 @@ EEGcar = ieeglab_stats_subject(EEGcar, opt);</code></pre></details></li>
   <p class="ref">Miller, K. J., Müller, K.-R., Ojeda Valencia, G., Huang, H., Gregg, N. M., Worrell, G. A., &amp; Hermes,
   D. (2023). Canonical response parameterization: Quantifying the structure of responses to single-pulse intracranial
   electrical brain stimulation. <i>PLOS Computational Biology, 19</i>(5), e1011105.</p>
+  </section>
+
+  <section class="tab" data-tab="more" data-key="ieeglab-more1-" hidden>
+  <p class="intro">Three analyses on the full recording of ds004696 sub-02 (stereo-EEG): the Laplacian reference, which
+  keeps each contact's local activity; basis profile curves, the few response shapes that the stimulation sites evoke at
+  one contact; and phase consistency across trials, with whether power rises too.</p>
+
+  <h2 id="more-data">1. Data</h2>
+  <p>sub-02 of <a href="https://openneuro.org/datasets/ds004696">ds004696</a>, as in the CCEP tab (full recording).</p>
+  <ol class="steps">
+    <li data-o="Import and preprocess">Steps 1, 2 and 4 of Part A in the CCEP tab, with the full recording:
+      <span class="menu">iEEGLAB &gt; Import raw recording</span>, <span class="menu">Load electrode coordinates and
+      events</span>, <span class="menu">Preprocess iEEG data</span>. Go back to this dataset in the
+      <span class="menu">Datasets</span> menu before each analysis below.
+      <div class="expect"><b>Expect</b>198 contacts, 627 epochs, 57 stimulation sites.</div>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEGpre = EEG;   % the preprocessed dataset</code></pre></details></li>
+  </ol>
+
+  <h2 id="more-laplacian">2. Laplacian reference</h2>
+  <ol class="steps">
+    <li data-o="Laplacian"><span class="menu">iEEGLAB &gt; iEEG re-referencing</span>: <i>Laplacian, each contact minus its
+      neighbours (Li et al., 2018)</i>, keep the defaults, then <span class="menu">iEEGLAB &gt; CCEP analysis</span> with
+      its defaults.
+      <div class="expect"><b>Expect</b>197 channels, named after their contact: 159 minus the mean of their two
+      neighbours, 38 at the end of a lead (or next to a bad contact) minus their one neighbour. ROP4 is left out: ROP3 and
+      ROP5 are bad. 1813 of 11022 pairs respond (16%), against 5913 of 11172 (53%) with the common average: the Laplacian also removes what neighbouring contacts share, so fewer, more local responses remain.</div>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_reref(EEGpre, 'method', 'laplacian');
+EEG = ieeglab_stats_subject(EEG, struct('run_n1', false, 'run_crp', true, 'run_matrix', true, 'matrix_source', 'crp'));</code></pre></details></li>
+  </ol>
+
+  <h2 id="more-bpc">3. Basis profile curves</h2>
+  <p>Which stimulation sites evoke the same response shape at one contact, and what those shapes are (Miller et al.,
+  2021). Window, baseline and the rule for the number of curves are those of the authors' code.</p>
+  <ol class="steps">
+    <li data-o="Common average">Back to the preprocessed dataset, <span class="menu">iEEGLAB &gt; iEEG re-referencing</span>:
+      <i>Common average (all good channels)</i>.
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_reref(EEGpre, 'method', 'car');</code></pre></details></li>
+    <li data-o="Basis profile curves"><span class="menu">iEEGLAB &gt; Basis profile curves of one channel (CCEP)</span>:
+      <i>Recording channel</i> LP6, keep the rest.
+      <div class="expect"><b>Expect</b>618 trials from 56 stimulation sites, 3 curves, 50 sites assigned (18, 20 and 12). Curves 1 and 2 peak at 127 and 123 ms, and 35 of their 38 sites have a signal-to-noise above 0 (p &lt; 0.05, uncorrected); curve 3 holds the weaker left-hemisphere sites, 1 of 12 with p &lt; 0.05. The grouping starts from random numbers: with another seed one site can change curve, with iEEGLAB as with the authors' code. It takes about half a minute, longer on a busy computer.</div>
+      <figure class="shot"><img src="tutorial/images/walkthrough/N2_bpc.png" alt="Basis profile curves" onerror="this.closest('figure').style.display='none'"></figure>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_bpc(EEG, 'channel', 'LP6');
+EEG.ieeglab.bpc.per_site                              % one row per site</code></pre></details></li>
+  </ol>
+
+  <h2 id="more-phase">4. Phase consistency across trials</h2>
+  <p>Does the phase of the ongoing activity align after the pulse, and does power rise with it? A phase reset
+  aligns the phases without raising power; a response added to the ongoing activity raises both. Phases that align
+  without a significant rise of power do not prove a reset: a response too weak for its power to be detected looks
+  the same.</p>
+  <ol class="steps">
+    <li data-o="Phase consistency"><span class="menu">iEEGLAB &gt; Phase consistency across trials (ITPC)</span> on the common
+      average: stimulation site ROP1-ROP2, <i>Frequencies</i> <code>4:2:12</code>, <i>Band tested</i>
+      <code>4 12</code>, <i>Window tested</i> <code>100 500</code>, the rest as it is.
+      <div class="expect"><b>Expect</b>24 epochs, 196 contacts tested (not ROP1 and ROP2). Phase consistency rises at 142; at 65 of them without a significant rise of power (blue). The figure shows RQ5, the largest rise. In panel D the blue contacts are the weak end of the same cloud, most with a small increase of power: here they are better explained by weak evoked responses than by a phase reset.</div>
+      <figure class="shot"><img src="tutorial/images/walkthrough/N3_phase.png" alt="Phase consistency across trials" onerror="this.closest('figure').style.display='none'"></figure>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_phase(EEG, 'condition', 'ROP1-ROP2', 'freqs', 4:2:12, 'band', [4 12], 'window', [100 500]);
+EEG.ieeglab.phase.phase_only                          % per contact</code></pre></details></li>
+  </ol>
+  <p class="ref">Li, G., Jiang, S., Paraskevopoulou, S. E., Wang, M., Xu, Y., Wu, Z., Chen, L., Zhang, D., &amp; Schalk, G.
+  (2018). Optimal referencing for stereo-electroencephalographic (SEEG) recordings. <i>NeuroImage, 183</i>, 327-335.</p>
+  <p class="ref">Miller, K. J., M&uuml;ller, K.-R., &amp; Hermes, D. (2021). Basis profile curve identification to
+  understand electrical stimulation effects in human brain networks. <i>PLOS Computational Biology, 17</i>(9),
+  e1008710.</p>
+  <p class="ref">Sauseng, P., Klimesch, W., Gruber, W. R., Hanslmayr, S., Freunberger, R., &amp; Doppelmayr, M. (2007).
+  Are event-related potential components generated by phase resetting of brain oscillations? A critical discussion.
+  <i>Neuroscience, 146</i>(4), 1435-1444.</p>
+  <p class="ref">Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., &amp; Pennartz, C. M. A. (2010). The pairwise
+  phase consistency: A bias-free measure of rhythmic neuronal synchronization. <i>NeuroImage, 51</i>(1), 112-122.</p>
   </section>
 
   <footer>iEEGLAB, Cedric Cannard. Tick each step as you go (saved in this browser only, per tab).</footer>

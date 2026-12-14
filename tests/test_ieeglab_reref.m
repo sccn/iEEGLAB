@@ -67,7 +67,7 @@ end
 function test_rejects_bad_options(tc)
 b = tc.TestData.pre; b.apply_car = false;
 [~, B] = evalc('ieeglab_preprocess(tc.TestData.EEG, b)');
-tc.verifyError(@() pop_ieeglab_reref(B, 'method', 'laplacian'), 'pop_ieeglab_reref:method');
+tc.verifyError(@() pop_ieeglab_reref(B, 'method', 'surface_laplacian'), 'pop_ieeglab_reref:method');
 tc.verifyError(@() pop_ieeglab_reref(B, 'method', 'montage'), 'pop_ieeglab_reref:noMontage');
 tc.verifyError(@() pop_ieeglab_reref(B, 'method', 'varsubset', 'fraction', 2), 'pop_ieeglab_reref:fraction');
 tc.verifyError(@() pop_ieeglab_reref(B, 'window', [10 300]), 'pop_ieeglab_reref:unknownOption');

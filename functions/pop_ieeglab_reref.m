@@ -10,6 +10,7 @@ function [EEG, com] = pop_ieeglab_reref(EEG, varargin)
 %   EEG = pop_ieeglab_reref(EEG, 'method', 'ica')                % rank estimated
 %   EEG = pop_ieeglab_reref(EEG, 'method', 'ica', 'rank', 12)
 %   EEG = pop_ieeglab_reref(EEG, 'method', 'bipolar')            % neighbouring contacts
+%   EEG = pop_ieeglab_reref(EEG, 'method', 'laplacian')          % contact minus its neighbours' mean
 %   EEG = pop_ieeglab_reref(EEG, 'method', 'montage', 'montage', 'my_montage.tsv')
 %
 % Options (name/value):
@@ -26,6 +27,10 @@ function [EEG, com] = pop_ieeglab_reref(EEG, varargin)
 %                'bipolar'   - each contact minus the next one on its lead
 %                              ('RA1-RA2' = RA1 - RA2), as FieldTrip's montage
 %                              for depth electrodes. See ieeglab_montage.
+%                'laplacian' - each contact minus the mean of its two
+%                              neighbours on its lead (RA2 - (RA1 + RA3)/2), as
+%                              the Laplacian of stereo-EEG (Li et al., 2018).
+%                              See ieeglab_montage.
 %                'montage'   - a custom montage: a .tsv/.csv file or a table
 %                              with columns positive, negative (one contact, or
 %                              several for a local average, as a Laplacian),
@@ -33,7 +38,10 @@ function [EEG, com] = pop_ieeglab_reref(EEG, varargin)
 %                              ieeglab_montage.
 %   'montage'    the custom montage ('montage' method): file name, table or
 %                struct.
-%   'spacing_factor'  bipolar: with coordinates, contacts farther apart than
+%   'ends'       laplacian: a contact with one neighbour only (the end of a
+%                lead): 'one' (default) subtracts it, 'drop' leaves the contact
+%                out. Command line only.
+%   'spacing_factor'  bipolar and laplacian: with coordinates, contacts farther apart than
 %                this times the lead's median spacing are not paired (the end
 %                of one grid row and the start of the next). Default 2; 0 = off.
 %                Depth leads (SEEG, DBS) are not checked: gaps between groups
@@ -107,7 +115,7 @@ if isfield(EEG, 'ieeglab') && isfield(EEG.ieeglab, 'opt') && isstruct(EEG.ieegla
 % the value of the previous run when it used the same method (local_fill)
 g = struct('method', iff(isCCEP, 'carla', 'car'), 'timewin', [], 'sensitive', [], ...
     'persite', local_prev(prev, 'car_persite', true), 'fraction', [], 'neighbors', [], ...
-    'rank', [], 'p_broad', 0.2, 'weights', 'fieldtrip', 'fit_highpass', 1, 'montage', [], 'spacing_factor', 2);
+    'rank', [], 'p_broad', 0.2, 'weights', 'fieldtrip', 'fit_highpass', 1, 'montage', [], 'spacing_factor', 2, 'ends', 'one');
 W = {'fieldtrip', 'normalized'};                    % ICA weight scalings offered in the dialog
 Wlbl = {'As FieldTrip (the authors'' script)', 'Normalized per component'};
 
@@ -160,7 +168,7 @@ if nargin < 2
         gv = [gv 1 1 1 1];
     end
     browse = {'style' 'pushbutton' 'string' '...' 'tag' 'browse' 'enable' onFor('montage') 'callback' @local_browse};
-    uilist = [uilist head('Bipolar') ...
+    uilist = [uilist head('Bipolar and Laplacian') ...
         row('spacing_factor', '   Grids and strips: skip pairs farther apart than N x the lead''s median spacing (0 = off)', {'style' 'edit' 'string' num2str(g.spacing_factor)}) ...
         head('Custom montage') ...
         row('montage', '   File (.tsv/.csv; columns positive, negative, name)', {'style' 'edit' 'string' ''}) {browse}];
@@ -206,10 +214,14 @@ else
 end
 g = local_fill(g, prev, g.method);                  % each method's published settings
 
-if ~ismember(g.method, {'carla', 'car', 'varsubset', 'ica', 'bipolar', 'montage'})
-    error('pop_ieeglab_reref:method', 'Unknown method ''%s'': use carla, car, varsubset, ica, bipolar or montage.', g.method);
+if ~ismember(g.method, {'carla', 'car', 'varsubset', 'ica', 'bipolar', 'laplacian', 'montage'})
+    error('pop_ieeglab_reref:method', 'Unknown method ''%s'': use carla, car, varsubset, ica, bipolar, laplacian or montage.', g.method);
 end
-isMontage = ismember(g.method, {'bipolar', 'montage'});
+isMontage = ismember(g.method, {'bipolar', 'laplacian', 'montage'});
+g.ends = lower(char(g.ends));
+if strcmp(g.method, 'laplacian') && ~ismember(g.ends, {'one', 'drop'})
+    error('pop_ieeglab_reref:ends', 'ends must be ''one'' (default) or ''drop''.');
+end
 if ~isEpoched && ismember(g.method, {'carla', 'varsubset'})
     error('pop_ieeglab_reref:notEpoched', ...
         ['%s ranks the channels on each stimulation site''s response window: it needs epoched data. Run ' ...
@@ -224,7 +236,7 @@ end
 if strcmp(g.method, 'montage') && (isempty(g.montage) || ((ischar(g.montage) || isstring(g.montage)) && strtrim(string(g.montage)) == ""))
     error('pop_ieeglab_reref:noMontage', 'Give the custom montage: a .tsv/.csv file, a table or a FieldTrip montage struct.');
 end
-if strcmp(g.method, 'bipolar') && ~(isscalar(g.spacing_factor) && isfinite(g.spacing_factor) && g.spacing_factor >= 0)
+if ismember(g.method, {'bipolar', 'laplacian'}) && ~(isscalar(g.spacing_factor) && isfinite(g.spacing_factor) && g.spacing_factor >= 0)
     error('pop_ieeglab_reref:spacing', 'spacing_factor must be 0 (no check) or a positive number.');
 end
 if strcmp(g.method, 'ica') && ~(isscalar(g.p_broad) && g.p_broad > 0 && g.p_broad < 1)
@@ -268,6 +280,8 @@ if isMontage
     % ---- run: montage
     if strcmp(g.method, 'bipolar')
         Mt = ieeglab_montage(EEG, 'bipolar', 'spacing_factor', g.spacing_factor);
+    elseif strcmp(g.method, 'laplacian')
+        Mt = ieeglab_montage(EEG, 'laplacian', 'spacing_factor', g.spacing_factor, 'ends', g.ends);
     else
         Mt = ieeglab_montage(EEG, g.montage);
     end
@@ -283,6 +297,9 @@ if isMontage
     EEG = eeg_checkset(EEG);
     if strcmp(g.method, 'bipolar')
         com = sprintf('EEG = pop_ieeglab_reref(EEG, ''method'', ''bipolar'', ''spacing_factor'', %s);', mat2str(g.spacing_factor));
+    elseif strcmp(g.method, 'laplacian')
+        com = sprintf('EEG = pop_ieeglab_reref(EEG, ''method'', ''laplacian'', ''spacing_factor'', %s, ''ends'', ''%s'');', ...
+            mat2str(g.spacing_factor), g.ends);
     elseif ischar(g.montage) || isstring(g.montage)
         com = sprintf('EEG = pop_ieeglab_reref(EEG, ''method'', ''montage'', ''montage'', ''%s'');', strrep(char(g.montage), '''', ''''''));
     else
@@ -340,23 +357,25 @@ end
 function M = local_methods(isCCEP, isEpoched)
 % Methods offered in the dialog, a one-line description, and the options each uses
 M = struct( ...
-    'name',  {'carla', 'car', 'varsubset', 'ica', 'bipolar', 'montage'}, ...
+    'name',  {'carla', 'car', 'varsubset', 'ica', 'bipolar', 'laplacian', 'montage'}, ...
     'label', {'CARLA, per stimulation site (Huang et al., 2024)', 'Common average (all good channels)', ...
               'Lowest-variance subset (Ojeda Valencia et al., 2023)', ...
               'ICA, local components only (Michelmann et al., 2018)', ...
-              'Bipolar, neighbouring contacts on each lead', 'Custom montage (from a file)'}, ...
+              'Bipolar, neighbouring contacts on each lead', 'Laplacian, each contact minus its neighbours (Li et al., 2018)', ...
+              'Custom montage (from a file)'}, ...
     'desc',  {'For each stimulation site, averages only the channels that carry no evoked response.', ...
               'Averages all good channels.', ...
               'Averages the given share of channels with the lowest variance in the response window, per block of 64 channels of the recording.', ...
               'Removes the ICA components spread evenly over all contacts (the reference and other shared signals).', ...
               'Each contact minus the next one on its lead: RA1-RA2 = RA1 - RA2.', ...
+              'Each contact minus the mean of its two neighbours on its lead: RA2 - (RA1 + RA3)/2.', ...
               'One new channel per row: positive contact minus negative contact(s), e.g. a bipolar pair or a local average.'}, ...
     'uses',  {{'timewin','sensitive','neighbors'}, {'neighbors'}, {'timewin','fraction','neighbors'}, {'rank','p_broad','weights'}, ...
-              {'spacing_factor'}, {'montage','browse'}});
+              {'spacing_factor'}, {'spacing_factor'}, {'montage','browse'}});
 % Continuous data: what needs no epoch. Stimulation data: only the fixed
 % montages before segmentation, since the stimulated pair is known per epoch.
 if ~isCCEP, M = M(~ismember({M.name}, {'carla','varsubset'})); M(1).uses = {}; end
-if ~isEpoched && isCCEP, M = M(ismember({M.name}, {'bipolar','montage'})); end
+if ~isEpoched && isCCEP, M = M(ismember({M.name}, {'bipolar','laplacian','montage'})); end
 end
 
 function local_browse(h, ~)

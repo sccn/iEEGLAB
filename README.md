@@ -21,10 +21,12 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 | The brain every brain figure is drawn on, chosen once (else the one matching the coordinates) | Choose brain surfaces | `pop_ieeglab_surfaces` |
 | Electrodes on the brain | Visualize electrodes | `ieeglab_vis_elec` |
 | Stimulation-artifact blanking, line-noise removal, filtering, epoching, trial and channel rejection, baseline | Preprocess iEEG data | `ieeglab_preprocess` |
-| Re-referencing: CARLA (CCEP), common average, lowest-variance subset, ICA-based, bipolar, custom montages (e.g. a local average) | iEEG re-referencing | `pop_ieeglab_reref`, `ieeglab_montage` |
+| Re-referencing: CARLA (CCEP), common average, lowest-variance subset, ICA-based, bipolar, Laplacian, custom montages (e.g. a local average) | iEEG re-referencing | `pop_ieeglab_reref`, `ieeglab_montage` |
 | Power spectrum of each contact; time-frequency power and band power (high-frequency activity by default), on the brain, with a permutation test of each contact's band power against its baseline | Frequency analysis | `pop_ieeglab_spectral`, `ieeglab_spectral`, `ieeglab_band_stats` |
 | Average of the epochs of every channel, as an image (channels by time) | Plot average of epochs, every channel (heatmap) | `ieeglab_plot_heatmap` |
 | CRP (sEEG) and N1 (ECoG) with permutation statistics; connectivity matrix | CCEP analysis (N1, CRP, connectivity) | `ieeglab_stats_subject` |
+| Basis profile curves (CCEP): the few response shapes that the stimulation sites evoke at one channel, and which sites evoke each | Basis profile curves of one channel (CCEP) | `pop_ieeglab_bpc`, `ieeglab_bpc`, `ieeglab_plot_bpc` |
+| Phase consistency across trials (ITPC, pairwise phase consistency) and whether power rises with it (phase reset or added response) | Phase consistency across trials (ITPC) | `pop_ieeglab_phase`, `ieeglab_phase`, `ieeglab_plot_phase` |
 | One site-contact pair (CRP), the connectivity matrix, values on the brain (grids painted on the cortex, depth contacts as clouds, as FieldTrip) | Plot CRP of one site and contact; Plot connectivity matrix; Plot electrode values on brain | `ieeglab_plot_crp`, `ieeglab_plot_ccep_matrix`, `ieeglab_topoplot` |
 | Export (TSV, JSON, MAT) | Export results | `ieeglab_export` |
 
@@ -74,6 +76,7 @@ window or figure that opens, and the same step from the command line.
 | [FieldTrip tutorial data](https://github.com/sccn/iEEGLAB/wiki/3-FieldTrip-tutorial-data): common average of the grids, bipolar depth leads, high-frequency activity, against FieldTrip | FieldTrip's SubjectUCI29 |
 | [Re-referencing compared](https://github.com/sccn/iEEGLAB/wiki/4-Re-referencing-compared): six schemes against the published CRP | ds004696 sub-02, full recording |
 | [CARLA on its authors' data](https://github.com/sccn/iEEGLAB/wiki/5-CARLA-ds004977): the recording of their Figure 5, against the common average | ds004977 sub-1, run 2 |
+| [Laplacian, basis profile curves, phase](https://github.com/sccn/iEEGLAB/wiki/6-Laplacian-profile-curves-phase): the Laplacian reference, the response shapes of one contact, phase consistency and power | ds004696 sub-02, full recording |
 
 The first two run on small extracts of public recordings that ship with the
 plugin, at their native sampling rate (2048 Hz), each in one folder: the EEGLAB
@@ -179,6 +182,15 @@ several for a local average separated by spaces or commas, or `n/a`) and an
 optional `name`, in a `.tsv` or `.csv` file; a FieldTrip montage (`labelold`,
 `labelnew`, `tra`) also works.
 
+*Laplacian* subtracts from each contact the mean of its two neighbours on its lead
+(`RA2` = RA2 - (RA1 + RA3)/2), the Laplacian reference of stereo-EEG (Li et al.,
+2018). The channel keeps the contact's name and position. Neighbours follow the
+same rules as bipolar pairs (no bad contact, no gap across a grid row); a
+contact with one neighbour, at the end of a lead, subtracts that one
+(`'ends', 'drop'` leaves it out). On a grid the neighbours are those of the
+numbering, along a row: for a two-dimensional grid Laplacian, give a custom
+montage.
+
 *iEEGLAB > Frequency analysis* gives the power spectrum of each contact
 (continuous or epoched data), or, on epoched data, time-frequency power against
 a baseline and the power of a band over time and on the brain. The defaults
@@ -207,6 +219,49 @@ EEG     = pop_ieeglab_spectral(EEG, 'type', 'timefreq', 'band_window', [100 500]
 EEG.ieeglab.spectral.stats                     % one row per contact: band_db, t, p, p_adj, significant
 ```
 
+## Basis profile curves and phase consistency
+
+*Basis profile curves* (Miller et al., 2021) take every stimulation site's trials
+at one recording channel and find the few response shapes they share. The
+trials are projected on one another; a t-value per pair of sites makes a
+significance matrix; non-negative matrix factorization clusters the sites, with
+fewer components until their overlap is low enough; and each cluster's curve is the
+first principal direction of its trials. Each trial and site gets a projection
+weight, a signal-to-noise and the variance the curve explains. Window,
+baseline and overlap rule are those of the authors' code
+(MultimodalNeuroimagingLab/bpc_jupyter): 15 to 1000 ms, each trial's mean over
+-500 to -50 ms subtracted, the sum of the components' overlaps at most 1. That
+sum cannot exceed 1 with two components, so this rule gives at least 2 curves,
+even when every site evokes the same shape (a warning says so); `'overlap',
+'max'`, the rule written in the paper (largest overlap below 0.5), can give 1. The
+factorization starts from random numbers and the best of 100 starts is kept (the
+authors' code: 20). A site at the border of two clusters can still change cluster
+with the `'seed'`.
+
+*Phase consistency* measures how well the trials' phases agree
+at each contact, frequency and time: inter-trial phase coherence, also after
+the average response is subtracted from each trial, and the pairwise phase
+consistency (Vinck et al., 2010), which does not depend on the number of
+trials. The test asks whether phase consistency rises after the event: each
+window time is paired with the baseline time a fixed lag before it, the same lag
+at every frequency, and a permutation swaps each trial's window and baseline
+(false discovery rate over contacts). The same test on band power says whether
+power rises too. Window times without a baseline partner are left out, so use
+epochs with a baseline about as long as the window plus one analysis window (3
+cycles: 750 ms at 4 Hz). A phase reset aligns
+the phases without raising power, a response added to the ongoing activity raises
+both (Sauseng et al., 2007). Contacts where only phase consistency rises are
+marked `phase_only`: compatible with a phase reset, not proof of one, because a
+response too weak, or trials too few, for its power to be detected looks the
+same. On stimulation data choose one site; its contacts are not tested.
+
+```matlab
+EEG = pop_ieeglab_bpc(EEG, 'channel', 'RA7');                 % figure: ieeglab_plot_bpc
+EEG.ieeglab.bpc.per_site                                      % site, cluster, alpha, snr, p, explained
+EEG = pop_ieeglab_phase(EEG, 'condition', 'RA2-RA3', 'band', [4 12], 'window', [100 500]);
+EEG.ieeglab.phase.phase_only                                  % per contact: phase consistency rises, power does not
+```
+
 ## Validation
 
 ```matlab
@@ -228,10 +283,13 @@ the path: `addpath(fullfile(fileparts(which('eegplugin_ieeglab')), 'validation')
 | `validate_erdetect_ds004080` | ER-detect (van den Boom et al., 2025), N1 | ds004080, one run (sub-ccepAgeUMCU02) |
 | `validate_icaref_michelmann` | The ICA re-referencing authors' script (Michelmann et al., 2018) | SubjectUCI29 depth leads, and simulated data |
 | `validate_car_huang_ds004977` | The CARLA authors' common average (Huang et al., 2024) | ds004977 sub-1 run-02 (public samples: site RMO8-RMO9 only) |
+| `validate_bpc_authors` (`.m`, then `.py`) | The basis profile curve authors' Python code (Miller et al., 2021): its functions and the steps of its notebook, on the same trials. At three channels of ds004696 sub-02: significance matrix within 1e-14, the same number of curves (r at least 0.99), and the same sites per curve except one or two of 56 or 57 at the border of two clusters, which also move between random starts of the authors' code | any CCEP dataset |
+| `validate_laplacian_phase_uci29` | FieldTrip's Laplacian montage (same values); for phase consistency, a direct computation from the definitions (within 2e-14) and EEGLAB's inter-trial coherence (r at least 0.999) | SubjectUCI29 depth leads |
 | `validate_carla_huang_ds004977` | The CARLA authors' code (Huang et al., 2024), on the site of their Figure 5 | ds004977 sub-1 run-02, site RMO8-RMO9 |
 | `compare_references_ds004696`, `matched_pipeline_ds004696`, `split_half_effects_ds004696` | The published CRP of ds004696 sub-02 (Ojeda Valencia et al., 2023), with each re-referencing scheme and with the paper's own settings ([Re-referencing compared](https://github.com/sccn/iEEGLAB/wiki/4-Re-referencing-compared)) | ds004696 sub-02 |
 
-`run_validations` runs `validate_fieldtrip_uci29`, `validate_crp_scripts`,
+`run_validations` runs `validate_fieldtrip_uci29`,
+`validate_laplacian_phase_uci29`, `validate_crp_scripts`,
 `validate_erdetect_ds004080`, `validate_icaref_michelmann` and
 `validate_carla_huang_ds004977` on the data given and writes what they return
 to one folder. The figures are drawn in Python (NumPy, SciPy, Matplotlib):
@@ -256,13 +314,17 @@ the CCEP methodology comes from Dora Hermes and the Multimodal Neuroimaging Lab
 - de Cheveigné, A. (2020). ZapLine: A simple and effective method to remove power line artifacts. *NeuroImage, 207*, 116356.
 - Huang, H., Ojeda Valencia, G., Gregg, N. M., Osman, G. M., Montoya, M. N., Worrell, G. A., Miller, K. J., & Hermes, D. (2024). CARLA: Adjusted common average referencing for cortico-cortical evoked potential data. *Journal of Neuroscience Methods, 407*, 110153.
 - Klug, M., & Kloosterman, N. A. (2022). Zapline-plus: A Zapline extension for automatic and adaptive removal of frequency-specific noise artifacts in M/EEG. *Human Brain Mapping, 43*(9), 2743-2758.
+- Li, G., Jiang, S., Paraskevopoulou, S. E., Wang, M., Xu, Y., Wu, Z., Chen, L., Zhang, D., & Schalk, G. (2018). Optimal referencing for stereo-electroencephalographic (SEEG) recordings. *NeuroImage, 183*, 327-335.
 - Michelmann, S., Treder, M. S., Griffiths, B., Kerrén, C., Roux, F., Wimber, M., Rollings, D., Sawlani, V., Chelvarajah, R., Gollwitzer, S., Kreiselmeyer, G., Hamer, H., Bowman, H., Staresina, B., & Hanslmayr, S. (2018). Data-driven re-referencing of intracranial EEG based on independent component analysis (ICA). *Journal of Neuroscience Methods, 307*, 125-137.
+- Miller, K. J., Müller, K.-R., & Hermes, D. (2021). Basis profile curve identification to understand electrical stimulation effects in human brain networks. *PLOS Computational Biology, 17*(9), e1008710.
 - Miller, K. J., Müller, K.-R., Ojeda Valencia, G., Huang, H., Gregg, N. M., Worrell, G. A., & Hermes, D. (2023). Canonical response parameterization: Quantifying the structure of responses to single-pulse intracranial electrical brain stimulation. *PLOS Computational Biology, 19*(5), e1011105.
 - Ojeda Valencia, G., Gregg, N. M., Huang, H., Lundstrom, B. N., Brinkmann, B. H., Pal Attia, T., Van Gompel, J. J., Bernstein, M. A., In, M.-H., Huston, J., III, Worrell, G. A., Miller, K. J., & Hermes, D. (2023). Signatures of electrical stimulation driven network interactions in the human limbic system. *Journal of Neuroscience, 43*(39), 6697-6711.
+- Sauseng, P., Klimesch, W., Gruber, W. R., Hanslmayr, S., Freunberger, R., & Doppelmayr, M. (2007). Are event-related potential components generated by phase resetting of brain oscillations? A critical discussion. *Neuroscience, 146*(4), 1435-1444.
 - Stolk, A., Griffin, S., van der Meij, R., Dewar, C., Saez, I., Lin, J. J., Piantoni, G., Schoffelen, J.-M., Knight, R. T., & Oostenveld, R. (2018). Integrated analysis of anatomical and electrophysiological human intracranial data. *Nature Protocols, 13*(7), 1699-1723.
 - van Blooijs, D., Leijten, F. S. S., van Rijen, P. C., Meijer, H. G. E., & Huiskamp, G. J. M. (2018). Evoked directional network characteristics of epileptogenic tissue derived from single pulse electrical stimulation. *Human Brain Mapping, 39*(11), 4611-4622.
 - van Blooijs, D., van den Boom, M. A., van der Aar, J. F., Huiskamp, G. M., Castegnaro, G., Demuru, M., Zweiphenning, W. J. E. M., van Eijsden, P., Miller, K. J., Leijten, F. S. S., & Hermes, D. (2023). Developmental trajectory of transmission speed in the human brain. *Nature Neuroscience, 26*(4), 537-541.
 - van den Boom, M. A., Gregg, N. M., Ojeda Valencia, G., Lundstrom, B. N., Miller, K. J., van Blooijs, D., Huiskamp, G. J. M., Leijten, F. S. S., Worrell, G. A., & Hermes, D. (2025). ER-detect: A pipeline for robust detection of early evoked responses in BIDS-iEEG electrical stimulation data. *Journal of Neuroscience Methods, 418*, 110389.
+- Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., & Pennartz, C. M. A. (2010). The pairwise phase consistency: A bias-free measure of rhythmic neuronal synchronization. *NeuroImage, 51*(1), 112-122.
 
 ## License
 
