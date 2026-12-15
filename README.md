@@ -26,7 +26,7 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 | Average of the epochs of every channel, as an image (channels by time) | Plot average of epochs, every channel (heatmap) | `ieeglab_plot_heatmap` |
 | CRP (sEEG) and N1 (ECoG) with permutation statistics; connectivity matrix | CCEP analysis (N1, CRP, connectivity) | `ieeglab_stats_subject` |
 | Basis profile curves (CCEP): the few response shapes that the stimulation sites evoke at one channel, and which sites evoke each | Basis profile curves of one channel (CCEP) | `pop_ieeglab_bpc`, `ieeglab_bpc`, `ieeglab_plot_bpc` |
-| Phase consistency across trials (ITPC, pairwise phase consistency) and whether power rises with it (phase reset or added response) | Phase consistency across trials (ITPC) | `pop_ieeglab_phase`, `ieeglab_phase`, `ieeglab_plot_phase` |
+| Phase consistency across trials (ITPC, pairwise phase consistency) and whether power rises with it (if not, a phase reset or a response too weak for its power to show) | Phase consistency across trials (ITPC) | `pop_ieeglab_phase`, `ieeglab_phase`, `ieeglab_plot_phase` |
 | One site-contact pair (CRP), the connectivity matrix, values on the brain (grids painted on the cortex, depth contacts as clouds, as FieldTrip) | Plot CRP of one site and contact; Plot connectivity matrix; Plot electrode values on brain | `ieeglab_plot_crp`, `ieeglab_plot_ccep_matrix`, `ieeglab_topoplot` |
 | Export (TSV, JSON, MAT) | Export results | `ieeglab_export` |
 
@@ -39,7 +39,7 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 2. Install iEEGLAB: download the latest
    [release](https://github.com/sccn/iEEGLAB/releases) (`iEEGLAB1.3.1.zip`) and
    unzip it into `eeglab/plugins/`, or clone this repository there. The EEGLAB
-   extension manager lists 1.3.1 once its list is updated.
+   extension manager lists 1.3.1 once its list is updated. Laplacian, basis profile curves and phase consistency are in the development version (clone the repository) until the next release.
 3. Start EEGLAB and run *iEEGLAB > Check installation*
    (`ieeglab_check_install`), which lists anything missing. The iEEGLAB menu is
    right of *Help*:
@@ -210,7 +210,8 @@ alone on the brain, coloured by the tested change.
 
 ```matlab
 EEG_bip = pop_ieeglab_reref(EEG, 'method', 'bipolar');
-EEG_lap = pop_ieeglab_reref(EEG, 'method', 'montage', 'montage', 'my_montage.tsv');
+EEG_lap = pop_ieeglab_reref(EEG, 'method', 'laplacian');
+EEG_cus = pop_ieeglab_reref(EEG, 'method', 'montage', 'montage', 'my_montage.tsv');
 EEG     = pop_ieeglab_spectral(EEG, 'type', 'spectrum');
 EEG     = pop_ieeglab_spectral(EEG, 'type', 'timefreq', 'band', [70 150], ...
               'baseline', [-500 -100], 'norm', 'relchange');
@@ -234,26 +235,29 @@ baseline and overlap rule are those of the authors' code
 sum cannot exceed 1 with two components, so this rule gives at least 2 curves,
 even when every site evokes the same shape (a warning says so); `'overlap',
 'max'`, the rule written in the paper (largest overlap below 0.5), can give 1. The
-factorization starts from random numbers and the best of 100 starts is kept (the
-authors' code: 20). A site at the border of two clusters can still change cluster
-with the `'seed'`.
+factorization starts from random numbers (the best of 20 starts is kept) and runs
+to a tolerance of 1e-6, ten times smaller than in the authors' code: with theirs,
+a site at the border of two clusters can change cluster with the `'seed'`.
 
 *Phase consistency* measures how well the trials' phases agree
 at each contact, frequency and time: inter-trial phase coherence, also after
 the average response is subtracted from each trial, and the pairwise phase
-consistency (Vinck et al., 2010), which does not depend on the number of
+consistency (Vinck et al., 2010), whose expected value does not depend on the number of
 trials. The test asks whether phase consistency rises after the event: each
 window time is paired with the baseline time a fixed lag before it, the same lag
 at every frequency, and a permutation swaps each trial's window and baseline
-(false discovery rate over contacts). The same test on band power says whether
-power rises too. Window times without a baseline partner are left out, so use
+(false discovery rate over contacts, 10,000 permutations). The same test on band
+power says whether power changes too. Window times without a baseline partner are left out, so use
 epochs with a baseline about as long as the window plus one analysis window (3
 cycles: 750 ms at 4 Hz). A phase reset aligns
 the phases without raising power, a response added to the ongoing activity raises
-both (Sauseng et al., 2007). Contacts where only phase consistency rises are
-marked `phase_only`: compatible with a phase reset, not proof of one, because a
+both (Sauseng et al., 2007). Contacts where phase consistency rises and power
+changes in neither direction are marked `phase_only`: compatible with a phase reset, not proof of one, because a
 response too weak, or trials too few, for its power to be detected looks the
-same. On stimulation data choose one site; its contacts are not tested.
+same. The test assumes that the ongoing activity has the same spectrum before and
+after the event: when a strong rhythm stops at the event, it gives more false
+positives, so read phase consistency with the power change. On stimulation data
+choose one site; its contacts are not tested.
 
 ```matlab
 EEG = pop_ieeglab_bpc(EEG, 'channel', 'RA7');                 % figure: ieeglab_plot_bpc
@@ -283,8 +287,8 @@ the path: `addpath(fullfile(fileparts(which('eegplugin_ieeglab')), 'validation')
 | `validate_erdetect_ds004080` | ER-detect (van den Boom et al., 2025), N1 | ds004080, one run (sub-ccepAgeUMCU02) |
 | `validate_icaref_michelmann` | The ICA re-referencing authors' script (Michelmann et al., 2018) | SubjectUCI29 depth leads, and simulated data |
 | `validate_car_huang_ds004977` | The CARLA authors' common average (Huang et al., 2024) | ds004977 sub-1 run-02 (public samples: site RMO8-RMO9 only) |
-| `validate_bpc_authors` (`.m`, then `.py`) | The basis profile curve authors' Python code (Miller et al., 2021): its functions and the steps of its notebook, on the same trials. At three channels of ds004696 sub-02: significance matrix within 1e-14, the same number of curves (r at least 0.99), and the same sites per curve except one or two of 56 or 57 at the border of two clusters, which also move between random starts of the authors' code | any CCEP dataset |
-| `validate_laplacian_phase_uci29` | FieldTrip's Laplacian montage (same values); for phase consistency, a direct computation from the definitions (within 2e-14) and EEGLAB's inter-trial coherence (r at least 0.999) | SubjectUCI29 depth leads |
+| `validate_bpc_authors` (`.m`, then `.py`) | The basis profile curve authors' Python code (Miller et al., 2021): its functions and the steps of its notebook, on the same trials. At three channels of ds004696 sub-02: significance matrix within 1e-14, the same curves (r = 1.0000), sites per curve and signal-to-noise (within 1e-13) for every seed of the authors' code when it runs to iEEGLAB's convergence (tolerance 1e-7); at their 1e-5, one or two sites at the border of two clusters move between seeds | any CCEP dataset |
+| `validate_laplacian_phase_uci29` | FieldTrip's Laplacian montage (same values); for phase consistency, a direct computation from the definitions (within 2e-14) and EEGLAB's inter-trial coherence (r at least 0.998) | SubjectUCI29 depth leads |
 | `validate_carla_huang_ds004977` | The CARLA authors' code (Huang et al., 2024), on the site of their Figure 5 | ds004977 sub-1 run-02, site RMO8-RMO9 |
 | `compare_references_ds004696`, `matched_pipeline_ds004696`, `split_half_effects_ds004696` | The published CRP of ds004696 sub-02 (Ojeda Valencia et al., 2023), with each re-referencing scheme and with the paper's own settings ([Re-referencing compared](https://github.com/sccn/iEEGLAB/wiki/4-Re-referencing-compared)) | ds004696 sub-02 |
 

@@ -231,7 +231,7 @@ if ~isEpoched && isCCEP && ismember(g.method, {'car', 'ica'})
     error('pop_ieeglab_reref:notEpoched', ...
         ['On continuous stimulation data the stimulated pair of each pulse cannot be left out, so its ' ...
          'artifact would enter every channel''s reference. Segment the data first (iEEGLAB > Preprocess ' ...
-         'iEEG data), or use a bipolar or custom montage.']);
+         'iEEG data), or use a bipolar, Laplacian or custom montage.']);
 end
 if strcmp(g.method, 'montage') && (isempty(g.montage) || ((ischar(g.montage) || isstring(g.montage)) && strtrim(string(g.montage)) == ""))
     error('pop_ieeglab_reref:noMontage', 'Give the custom montage: a .tsv/.csv file, a table or a FieldTrip montage struct.');
@@ -337,6 +337,9 @@ if hadBaseline
     % same window, method and mode as in preprocessing (read from EEG.ieeglab.opt)
     EEG = ieeglab_rm_baseline(EEG);
 end
+% results computed on the data before this reference no longer describe them
+stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase'});
+if ~isempty(stale), EEG.ieeglab = rmfield(EEG.ieeglab, stale); end
 EEG = eeg_checkset(EEG);
 
 args = {'''method''', ['''' g.method '''']};

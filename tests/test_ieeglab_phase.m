@@ -125,7 +125,7 @@ end
 function test_options_are_checked(tc)
 fs = 250; t = -1:1/fs:0.8; rng(6);
 EEG = local_eeg(randn(2, numel(t), 8), fs, t);
-bad = {{'alpha', 5}, {'n_perm', 0}, {'cycles', 0}, {'timestep', NaN}, {'window', [500 0]}};
+bad = {{'alpha', 5}, {'n_perm', 0}, {'cycles', 0}, {'timestep', NaN}, {'window', [500 0]}, {'condition', {'a', 'b'}}};
 for k = 1:numel(bad)
     tc.verifyError(@() ieeglab_phase(EEG, bad{k}{:}), 'MATLAB:InputParser:ArgumentFailedValidation');
 end
@@ -135,6 +135,29 @@ tc.verifyWarning(@() ieeglab_phase(EEG, 'freqs', [8 10 300], 'band', [8 10], 've
 S = ieeglab_phase(EEG, 'freqs', 8, 'band', [8 8], 'verbose', false);
 info = ieeglab_plot_phase(EEG, S, 'draw', false);
 tc.verifySize(info.itpc, [1 numel(S.times)]);
+end
+
+function test_power_fall_is_not_phase_only(tc)
+% A strong ongoing rhythm that stops at 0, replaced by a weaker phase-locked one:
+% phase consistency rises while power falls, so the contact is not phase_only
+fs = 250; t = -1:1/fs:1-1/fs; n = 30; rng(8);
+X = 0.2 * randn(2, numel(t), n);
+for k = 1:n
+    X(:, :, k) = X(:, :, k) + 3 * cos(2 * pi * 8 * t + 2 * pi * rand) .* (t <= 0) ...
+        + 0.8 * cos(2 * pi * 8 * t) .* (t > 0);
+end
+S = ieeglab_phase(local_eeg(X, fs, t), 'band', [6 10], 'verbose', false);
+tc.verifyTrue(all(S.ppc_significant));
+tc.verifyTrue(all(S.power_change_db < 0 & S.power_p <= 0.05));
+tc.verifyFalse(any(S.phase_only), 'A significant fall of power is not phase only.');
+end
+
+function test_rereference_clears_old_results(tc)
+fs = 250; t = -1:1/fs:0.8; rng(9);
+EEG = local_eeg(randn(4, numel(t), 10), fs, t);
+EEG.ieeglab.phase = struct('ppc_change', 1); EEG.ieeglab.bpc = struct('B', 1);
+[~, E] = evalc('pop_ieeglab_reref(EEG, ''method'', ''car'')');
+tc.verifyFalse(isfield(E.ieeglab, 'phase') || isfield(E.ieeglab, 'bpc'), 'Results of the old reference are removed.');
 end
 
 function test_ccep_needs_a_site_and_skips_stimulated(tc)

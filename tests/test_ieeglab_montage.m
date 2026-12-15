@@ -320,6 +320,13 @@ E = ieeglab_apply_montage(EEG, ieeglab_montage(EEG, 'bipolar'), false);
 tc.verifyEqual({E.chanlocs.labels}, {'A1-A2', 'A2-A3'});
 tc.verifyTrue(all(isfinite(E.data), 'all'));
 tc.verifyFalse(isfield(E.ieeglab, 'n1'));
+% a NaN in a contact in use stays in the channels that use it
+EEG.chanlocs(4).status = 'good'; EEG.data(4, :, :) = randn(1, 100, 3);
+EEG.data(1, 5:9, :) = NaN;
+E = ieeglab_apply_montage(EEG, ieeglab_montage(EEG, 'bipolar'), false);
+tc.verifyEqual(squeeze(sum(isnan(E.data), [2 3]))', [15 0 0]);
+E = ieeglab_apply_montage(EEG, ieeglab_montage(EEG, 'laplacian'), false);
+tc.verifyEqual(squeeze(sum(isnan(E.data), [2 3]))', [15 15 0 0]);
 end
 
 % ------------------------------------------------------------------ helpers

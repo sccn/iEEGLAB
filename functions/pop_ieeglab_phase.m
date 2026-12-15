@@ -64,7 +64,8 @@ if isCCEP
 else
     conds = [{'(all epochs)'} s]; condLbl = 'Condition (event at time 0)';
 end
-t0 = round(double(EEG.times(1))); t1 = round(double(EEG.times(end)));
+t1 = round(double(EEG.times(end)));
+baseStr = sprintf('%g 0', round(double(EEG.times(1))));   % left unchanged: the start of the epoch, as the command line
 w = [1.3 0.7];
 uigeom = {w, 1, w, w, w, 1, w, w, w, w, 1, [1 1], 1};
 uilist = { ...
@@ -76,9 +77,9 @@ uilist = { ...
     {'style' 'text' 'string' 'Test' 'fontweight' 'bold'}, ...
     {'style' 'text' 'string' 'Band tested, Hz'}, {'style' 'edit' 'string' '4 12' 'tag' 'band'}, ...
     {'style' 'text' 'string' 'Window tested, ms'}, {'style' 'edit' 'string' sprintf('%d %d', 0, min(500, t1)) 'tag' 'window'}, ...
-    {'style' 'text' 'string' 'Baseline, ms (whole windows inside it only)'}, {'style' 'edit' 'string' sprintf('%d 0', t0) 'tag' 'baseline'}, ...
+    {'style' 'text' 'string' 'Baseline, ms (whole windows inside it only)'}, {'style' 'edit' 'string' baseStr 'tag' 'baseline'}, ...
     {'style' 'text' 'string' 'Permutations, and false discovery rate over contacts'}, ...
-    {'style' 'edit' 'string' '1000 0.05' 'tag' 'perm'}, ...
+    {'style' 'edit' 'string' '10000 0.05' 'tag' 'perm'}, ...
     {'style' 'text' 'string' 'Phase up without power: a phase reset, or a response too weak for its power to show.'}, ...
     {'style' 'checkbox' 'string' 'Plot' 'value' 1 'tag' 'plot'}, {'style' 'text' 'string' ''}, ...
     {'style' 'text' 'string' 'Stimulation data: the stimulated contacts are not tested.'}};
@@ -90,11 +91,12 @@ freqs = str2num(out.freqs); %#ok<ST2NM>
 if isempty(freqs), error('pop_ieeglab_phase:freqs', 'Enter the frequencies, e.g. 4:2:30.'); end
 pr = sscanf(out.perm, '%f')';
 if numel(pr) ~= 2 || pr(1) < 1 || pr(1) ~= round(pr(1)) || pr(2) <= 0 || pr(2) >= 1
-    error('pop_ieeglab_phase:perm', 'Enter the number of permutations and the FDR level (between 0 and 1), e.g. 1000 0.05.');
+    error('pop_ieeglab_phase:perm', 'Enter the number of permutations and the FDR level (between 0 and 1), e.g. 10000 0.05.');
 end
 args = {'freqs', freqs, 'cycles', local_number(out.cycles, 'Cycles'), 'timestep', local_number(out.timestep, 'Time step'), ...
-    'band', local_pair(out.band, 'Band'), 'window', local_pair(out.window, 'Window'), ...
-    'baseline', local_pair(out.baseline, 'Baseline'), 'n_perm', pr(1), 'alpha', pr(2)};
+    'band', local_pair(out.band, 'Band', true), 'window', local_pair(out.window, 'Window'), ...
+    'n_perm', pr(1), 'alpha', pr(2)};
+if ~strcmp(strtrim(out.baseline), baseStr), args = [args {'baseline', local_pair(out.baseline, 'Baseline')}]; end
 if isCCEP || out.cond > 1, args = [{'condition', conds{out.cond}} args]; end
 args = [args {'plot', logical(out.plot)}];
 end
@@ -106,9 +108,11 @@ if ~(isscalar(x) && isfinite(x) && x > 0)
 end
 end
 
-function v = local_pair(s, what)
+function v = local_pair(s, what, sameOk)
+% sameOk: the two numbers may be equal (a band of one frequency)
 v = str2double(strsplit(strtrim(regexprep(s, '[\[\],;]', ' '))));     % with or without brackets
-if numel(v) ~= 2 || ~(v(2) > v(1))
+if nargin < 3, sameOk = false; end
+if numel(v) ~= 2 || any(~isfinite(v)) || v(2) < v(1) || (~sameOk && v(2) == v(1))
     error('pop_ieeglab_phase:pair', '%s: enter two increasing numbers, e.g. 0 500.', what);
 end
 end

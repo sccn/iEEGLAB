@@ -1,6 +1,6 @@
 # Laplacian, basis profile curves and phase consistency (ds004696)
 
-Three analyses on the full recording of ds004696 sub-02 (stereo-EEG): the Laplacian reference, which keeps each contact's local activity; basis profile curves, the few response shapes that the stimulation sites evoke at one contact; and phase consistency, with whether power rises too. Install iEEGLAB first ([Installation](https://github.com/sccn/iEEGLAB#installation)).
+Three analyses on the full recording of ds004696 sub-02 (stereo-EEG): the Laplacian reference, which keeps each contact's local activity; basis profile curves, the few response shapes that the stimulation sites evoke at one contact; and phase consistency, with whether power rises too. Install iEEGLAB first ([Installation](https://github.com/sccn/iEEGLAB#installation)). Laplacian, basis profile curves and phase consistency are in the development version (clone the repository) until the next release.
 
 ## Data
 
@@ -20,7 +20,7 @@ EEGpre = EEG;   % the preprocessed dataset
 
 **iEEGLAB > iEEG re-referencing**: *Laplacian, each contact minus its neighbours (Li et al., 2018)*, keep the defaults, then **iEEGLAB > CCEP analysis** with its defaults.
 
-> **Expect.** 197 channels, named after their contact: 159 minus the mean of their two neighbours, 38 at the end of a lead (or next to a bad contact) minus their one neighbour. ROP4 is left out: ROP3 and ROP5 are bad. 1813 of 11022 pairs respond (16%), against 5913 of 11172 (53%) with the common average: the Laplacian also removes what neighbouring contacts share, so fewer, more local responses remain.
+> **Expect.** 197 channels, named after their contact: 159 minus the mean of their two neighbours, 38 at the end of a lead (or next to a bad contact) minus their one neighbour. ROP4 is left out: ROP3 and ROP5 are bad. Of all site-contact pairs, 1813 of 11022 respond (16%), against 5913 of 11172 (53%) with the common average (the window counts only the sites with enough trials): the Laplacian also removes what neighbouring contacts share, so fewer, more local responses remain.
 
 ```matlab
 EEG = pop_ieeglab_reref(EEGpre, 'method', 'laplacian');
@@ -43,7 +43,7 @@ EEG = pop_ieeglab_reref(EEGpre, 'method', 'car');
 
 **iEEGLAB > Basis profile curves of one channel (CCEP)**: *Recording channel* LP6, keep the rest.
 
-> **Expect.** 618 trials from 56 stimulation sites, 3 curves, 50 sites assigned (18, 20 and 12). Curves 1 and 2 peak at 127 and 123 ms, and 35 of their 38 sites have a signal-to-noise above 0 (p < 0.05, uncorrected); curve 3 holds the weaker left-hemisphere sites, 1 of 12 with p < 0.05. The grouping starts from random numbers: with another seed one site can change curve, with iEEGLAB as with the authors' code. It takes about half a minute, longer on a busy computer.
+> **Expect.** 618 trials from 56 stimulation sites, 3 curves, 49 sites assigned (11, 18 and 20). Curves 2 and 3 peak at 127 and 123 ms, and 35 of their 38 sites have a signal-to-noise above 0 (p < 0.05, uncorrected). Curve 1 peaks at 48 ms and holds 11 left-hemisphere sites: one of them, LP10-LP9 on the lead of LP6, has the largest signal-to-noise of all sites, and none of the other ten reaches p < 0.05. The grouping does not change with the random seed. It takes about half a minute, longer on a busy computer.
 
 ![Basis profile curves](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/N2_bpc.png)
 
@@ -54,13 +54,13 @@ EEG.ieeglab.bpc.per_site                              % one row per site
 
 ## Phase consistency across trials
 
-Does the phase of the ongoing activity align after the pulse, and does power rise with it? A phase reset aligns the phases without raising power; a response added to the ongoing activity raises both (Sauseng et al., 2007). Phases that align without a significant rise of power do not prove a reset: a response too weak for its power to be detected looks the same.
+Does the phase of the ongoing activity align after the pulse, and does power rise with it? A phase reset aligns the phases without raising power; a response added to the ongoing activity raises both (Sauseng et al., 2007). Phase consistency is measured as inter-trial coherence and as pairwise phase consistency (Vinck et al., 2010). Phases that align without a significant change of power do not prove a reset: a response too weak for its power to be detected looks the same.
 
 ### 5. Phase consistency
 
 **iEEGLAB > Phase consistency across trials (ITPC)** on the common average: stimulation site ROP1-ROP2, *Frequencies* `4:2:12`, *Band tested* `4 12`, *Window tested* `100 500`, the rest as it is.
 
-> **Expect.** 24 epochs, 196 contacts tested (not ROP1 and ROP2). Phase consistency rises at 142; at 65 of them without a significant rise of power (blue). The figure shows RQ5, the largest rise. In panel D the blue contacts are the weak end of the same cloud, most with a small increase of power: here they are better explained by weak evoked responses than by a phase reset.
+> **Expect.** 24 epochs, 196 contacts tested (not ROP1 and ROP2). Phase consistency rises at 142; at 66 of them without a significant change of power (blue). The figure shows RQ5, the largest rise. In panel D the blue contacts are the weak end of the same cloud, most with a small increase of power: here they are better explained by weak evoked responses than by a phase reset.
 
 ![Phase consistency](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/N3_phase.png)
 

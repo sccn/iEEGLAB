@@ -106,6 +106,18 @@ tc.verifyError(@() ieeglab_bpc(EEG, 'B1', 'n_runs', NaN), 'MATLAB:InputParser:Ar
 tc.verifyError(@() ieeglab_bpc(EEG, 99), 'ieeglab_bpc:channel');
 end
 
+function test_few_sites_each_with_its_shape(tc)
+% Fewer sites than 9: each of 3 sites evokes its own shape, so 3 curves (the
+% factorization must be able to start with as many components as sites)
+[EEG, ~, grp] = local_data();
+keep = ismember(string(cellfun(@(c) c{1}, {EEG.epoch.eventtype}, 'UniformOutput', false)), ["A1-A2" "A4-A5" "A7-A8"]);
+EEG = pop_select(EEG, 'trial', find(keep));
+R = ieeglab_bpc(EEG, 'B1', 'window', [50 1000], 'n_runs', 10, 'verbose', false);
+tc.verifyNumElements(R.sites, 3);
+tc.verifyNumElements(unique(R.site_cluster), 3, 'Three sites with three shapes give three curves.');
+tc.verifyTrue(all(R.site_cluster > 0));
+end
+
 function [EEG, shapes, grp, siteNames] = local_data()
 fs = 500; t = (-0.2:1/fs:1.2)'; rng(4);
 s1 = -exp(-((t - 0.10) / 0.03).^2);
@@ -117,7 +129,7 @@ labels = [arrayfun(@(k) sprintf('A%d', k), 1:13, 'UniformOutput', false) {'B1', 
 siteNames = strings(12, 1); grp = zeros(12, 1);
 for k = 1:12, siteNames(k) = sprintf('A%d-A%d', k, k + 1); grp(k) = ceil(k / 3); end
 nTr = 8;
-types = [repelem(cellstr(siteNames), nTr, 1); repmat({'B1-B2'}, 4, 1)];
+types = [repelem(cellstr(siteNames), nTr, 1); repmat({'B1-B2'}, nTr, 1)];   % B1-B2: enough trials to be kept, if not left out
 N = numel(types); C = numel(labels);
 X = randn(C, numel(t), N) * 0.3;
 for i = 1:numel(types)

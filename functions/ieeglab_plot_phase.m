@@ -18,11 +18,12 @@ function info = ieeglab_plot_phase(EEG, S, varargin)
 %      trials (sqrt(pi)/2/sqrt(n)); the dashed box is the window and the
 %      frequencies of the band tested.
 %   B  The same after the average of the trials is subtracted from each one
-%      (induced coherence).
+%      (induced coherence). Its chance level is lower than in A (about half,
+%      for random phases), so no chance level is marked.
 %   C  Power relative to the baseline, dB.
 %   D  Every contact: rise of phase consistency (PPC, window minus baseline)
 %      against the change of band power (dB). Filled: phase consistency rose
-%      (FDR); black edge: without a significant rise of power
+%      (FDR); black edge: without a significant change of power
 %      (phase reset, or a response too weak for its power to show).
 %
 % Cedric Cannard, iEEGLAB, 2026
@@ -57,7 +58,7 @@ title(tl, sprintf('%s: %s, %d trials, band %g-%g Hz, window %g-%g ms against bas
     cond, labels{c}, S.n_trials(c), S.band_freqs([1 end]), S.window, S.baseline), 'Interpreter', 'none');
 cmax = max([info.itpc(:); info.itpc_induced(:); 2 * info.chance], [], 'omitnan');
 local_map(nexttile(tl), S, info.itpc, [0 cmax], parula(256), 'A  Inter-trial phase coherence', info.chance);
-local_map(nexttile(tl), S, info.itpc_induced, [0 cmax], parula(256), 'B  Induced (average response subtracted)', info.chance);
+local_map(nexttile(tl), S, info.itpc_induced, [0 cmax], parula(256), 'B  Induced (average response subtracted)', []);   % no chance mark: subtracting the average lowers it
 pm = max(abs(info.power(:)), [], 'omitnan'); if ~(pm > 0), pm = 1; end
 local_map(nexttile(tl), S, info.power, [-pm pm], local_diverging(256), 'C  Power relative to baseline (dB)', []);
 
@@ -71,8 +72,8 @@ if ok(c), plot(ax, x(c), y(c), 'ko', 'MarkerSize', 12, 'LineWidth', 1.2); end
 xline(ax, 0, ':'); yline(ax, 0, ':');
 xlabel(ax, 'Band power change (dB, window minus baseline)');
 ylabel(ax, 'Phase consistency change (PPC)');
-title(ax, sprintf('D  %d of %d contacts: phase aligns; %d without a significant power rise', nnz(sig), nnz(ok), nnz(rs)));
-legend(ax, {'not significant', 'phase and power rise', 'phase only (no significant power rise)'}, 'Location', 'best', 'Box', 'off');
+title(ax, sprintf('D  %d of %d contacts: phase aligns; %d without a significant power change', nnz(sig), nnz(ok), nnz(rs)));
+legend(ax, {'not significant', 'phase rises, power changes', 'phase only (no significant power change)'}, 'Location', 'best', 'Box', 'off');
 box(ax, 'off');
 end
 

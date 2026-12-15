@@ -56,10 +56,24 @@ inUse = any(A ~= 0, 1);
 % ---------------- data: one product for all samples and epochs ----------------
 % X: (n_chan x n_time*n_epochs) -> (n_new x n_time*n_epochs); the data keep their class
 sz = size(EEG.data);
-% Only the contacts in use enter the product: 0 x NaN is NaN, so a NaN in a contact
-% no row uses would otherwise reach every new channel
+% 0 x NaN is NaN: a NaN sample (blanked artifact) would reach every new channel
+% through the product. It counts as 0 there, and is NaN again in the new channels
+% that use its contact.
 X = reshape(EEG.data, C, []);
-Y = cast(A(:, inUse), class(X)) * X(inUse, :);
+Au = cast(A(:, inUse), class(X));
+Xu = X(inUse, :);
+nanX = isnan(Xu);
+cols = find(any(nanX, 1));                                 % only the samples with a NaN
+if ~isempty(cols)
+    Xu(nanX) = 0;
+    Y = Au * Xu;
+    Yc = Y(:, cols);
+    Yc(abs(Au) * cast(nanX(:, cols), class(X)) > 0) = NaN;
+    Y(:, cols) = Yc;
+else
+    Y = Au * Xu;
+end
+clear Xu nanX
 EEG.data = reshape(Y, [numel(newLabels) sz(2:end)]);
 
 % ---------------- channel information ----------------

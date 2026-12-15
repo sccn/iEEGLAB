@@ -7,11 +7,12 @@ its steps, as the notebook does, on the trials iEEGLAB used, from the baseline
 and the window on, and compares: the samples, the significance matrix, the
 clustering of the sites, the curves, each site's signal-to-noise and its p.
 The factorization starts from random numbers: the steps are run with several
-seeds, which also shows how much the authors' own result varies.
+seeds, at the notebook's tolerance (1e-5), where the clusters can vary with the
+seed, and at a smaller one (1e-7).
 
 Input: a .mat file written by validate_bpc_authors.m (Vpre: trials x time, the
 whole epochs, tt, epoch_s, base_s, grp: site of each trial, and iEEGLAB's times,
-X, Bm, site_cluster, rs, snr, pS).
+X, Bm, site_cluster, rs, snr, pS, err).
 
 Usage:
     python -I validate_bpc_authors.py <bpc_jupyter folder> <file.mat> [more .mat]
@@ -28,8 +29,8 @@ from sklearn.decomposition import NMF
 from sklearn.metrics import adjusted_rand_score
 
 
-def authors_bpc(V, grp, seed=0):
-    """The notebook's cells 32-38 on V (time x trials) and the site of each trial."""
+def authors_bpc(V, grp, seed=0, conv_thresh=1e-5):
+    """The notebook's cells 32-38 on V (time x trials) and the site of each trial (its tolerance: 1e-5)."""
     import functions.pyBPCs as pyBPCs
     sites = sorted(set(grp))
     pair_types = pd.DataFrame({'site': sites,
@@ -40,7 +41,7 @@ def authors_bpc(V, grp, seed=0):
     t0 = tmat.copy()
     t0[t0 < 0] = 0
     t0_scaled = t0 / np.max(t0)
-    cl_dim, num_reruns, conv_thresh, score = 10, 20, 1e-5, 100
+    cl_dim, num_reruns, score = 10, 20, 100
     rng = np.random.RandomState(seed)
     while score > 1:
         cl_dim -= 1
@@ -79,7 +80,7 @@ def authors_bpc(V, grp, seed=0):
             idx = pair_types['indices'][m]
             x = al[idx] / np.sqrt(np.sum(ep[:, idx] ** 2, axis=0))
             snr[m], p[m] = np.mean(x), stats.ttest_1samp(x, 0).pvalue
-    return sites, t0_scaled, cluster, curves, snr, p, score
+    return sites, t0_scaled, cluster, curves, snr, p, score, best[2] ** 2
 
 
 def compare(path, seeds=range(6)):
@@ -97,8 +98,8 @@ def compare(path, seeds=range(6)):
     dt = np.max(np.abs(np.atleast_1d(m['times']) / 1000 - tt[span[0]:span[1]]))
     print(f'{path}')
     print(f'  {V.shape[1]} trials, {len(rs)} sites, {V.shape[0]} samples (times differ by at most {dt:.1e} s)')
-    for seed in seeds:
-        sites, Xa, cla, curves, snra, pa, score = authors_bpc(V, grp, seed)
+    for seed, tol in [(s, t) for t in (1e-5, 1e-7) for s in seeds]:   # the notebook's tolerance, then a smaller one
+        sites, Xa, cla, curves, snra, pa, score, err = authors_bpc(V, grp, seed, tol)
         order = [sites.index(s) for s in rs]              # the authors' sites in iEEGLAB's order
         Xa, cla, snra, pa = Xa[np.ix_(order, order)], cla[order], snra[order], pa[order]
         match = [int(np.argmax([abs(np.corrcoef(Bm[:, q], B)[0, 1]) for _, B in curves])) for q in range(Bm.shape[1])]
@@ -106,7 +107,7 @@ def compare(path, seeds=range(6)):
         to = {0: 0, **{q + 1: curves[k][0] for q, k in enumerate(match)}}
         moved = int(np.sum(np.array([to[c] for c in cl]) != cla))
         same = (cl > 0) & (cla > 0)
-        print(f'  seed {seed}: matrix max |difference| {np.max(np.abs(X - Xa)):.1e}; curves iEEGLAB {Bm.shape[1]}, '
+        print(f'  tolerance {tol:g}, seed {seed}: error {err:.4f} (iEEGLAB {float(m["err"]):.4f}); matrix max |difference| {np.max(np.abs(X - Xa)):.1e}; curves iEEGLAB {Bm.shape[1]}, '
               f'authors {len(curves)} (overlap {score:.2f}), r {min(r):.4f} or more; assigned {np.sum(cl > 0)} and '
               f'{np.sum(cla > 0)}, {moved} site(s) elsewhere (ARI {adjusted_rand_score(cl, cla):.3f}); '
               f'signal-to-noise and p differ by at most {np.max(np.abs(snr - snra)[same]):.1e} and '

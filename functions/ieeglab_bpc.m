@@ -20,7 +20,8 @@ function R = ieeglab_bpc(EEG, channel, varargin)
 %                as the authors' code (limits left out). Default [-500 -50]; [] = none (data
 %                already baseline-corrected stay as they are).
 %   'q_start'    number of components to start the factorization with.
-%                Default 9, as the authors' notebook, or sites - 1 if fewer.
+%                Default 9, as the authors' notebook, or the number of sites
+%                if fewer.
 %   'overlap'    how the components overlap, from the rows of H (unit norm):
 %                'sum' (default, the authors' code) sums the upper off-diagonal
 %                of H H'; 'max' (the rule written in the paper) takes its
@@ -31,11 +32,12 @@ function R = ieeglab_bpc(EEG, channel, varargin)
 %   'z_max'      the components are reduced until the overlap is at most
 %                this. Default 1 for 'sum', 0.5 for 'max'.
 %   'n_runs'     random starts of each factorization; the lowest error is
-%                kept. Default 100 (the authors' code: 20). The factorization
-%                has several local minima: between random seeds, a site at the
-%                border of two clusters can change cluster.
+%                kept. Default 20, as the authors' code.
 %   'tol'        convergence: relative change of the error below this.
-%                Default 1e-5. 'max_iter' default 10000.
+%                Default 1e-6, ten times smaller than in the authors' code:
+%                with theirs the factorization can stop early enough for a site
+%                at the border of two clusters to change cluster with the seed.
+%                'max_iter' default 10000.
 %   'min_trials' sites with fewer usable trials are left out. Default 5. With 2
 %                trials a site's own t-value only measures whether the two have
 %                the same amplitude, and can dominate the matrix.
@@ -94,8 +96,8 @@ p.addParameter('baseline', [-500 -50], @(x) isempty(x) || pair(x));
 p.addParameter('overlap', 'sum', @(x) any(strcmpi(x, {'sum', 'max'})));
 p.addParameter('q_start', [], @(x) isempty(x) || whole(x));
 p.addParameter('z_max', [], @(x) isempty(x) || pos(x));
-p.addParameter('n_runs', 100, whole);
-p.addParameter('tol', 1e-5, pos);
+p.addParameter('n_runs', 20, whole);
+p.addParameter('tol', 1e-6, pos);
 p.addParameter('max_iter', 10000, whole);
 p.addParameter('min_trials', 5, @(x) whole(x) && x >= 2);
 p.addParameter('seed', 2021);
@@ -176,7 +178,7 @@ X = X / max(X(:));
 
 % ---------------- NNMF, reducing the number of components ----------------
 rs = RandStream('mt19937ar', 'Seed', o.seed);                % local: the global random stream is left alone
-if isempty(o.q_start), o.q_start = min(9, N - 1); end
+if isempty(o.q_start), o.q_start = min(9, N); end
 Q = max(1, min(o.q_start, N));
 while true
     [W, H, best] = local_nnmf(X, Q, o.tol, o.max_iter, o.n_runs, rs);
@@ -196,6 +198,8 @@ got = unique(siteCl(siteCl > 0));                           % components that no
 if numel(got) < Q
     [~, siteCl] = ismember(siteCl, got);
     W = W(:, got); H = H(got, :); Q = numel(got);
+    HH = H * H.'; up = HH(triu(true(Q), 1));                % overlap of the curves kept
+    if strcmpi(o.overlap, 'sum'), z = sum(up); else, z = max([up; 0]); end
 end
 if Q == 2 && strcmpi(o.overlap, 'sum') && z > 0.5
     warning('ieeglab_bpc:alike', ['The 2 curves at %s overlap (%.2f): the sites may evoke one response shape. The sum rule ' ...

@@ -18,9 +18,9 @@
   time-frequency transform of `ieeglab_spectral`. A permutation test that
   swaps each trial's window and baseline phases, paired at one lag for every
   time and frequency, tests a rise of phase consistency, with the false
-  discovery rate over contacts; the same test on band power says whether
-  power rises too. Contacts where only phase consistency rises are marked
-  (`phase_only`): compatible with a phase reset, or with an added response too
+  discovery rate over contacts (10,000 permutations); the same test on band
+  power says whether power changes too. Contacts where phase consistency rises
+  and power changes in neither direction are marked (`phase_only`): compatible with a phase reset, or with an added response too
   weak for its power to be detected.
   Stimulation data are tested per stimulation site, without its contacts.
   Menu *Phase consistency across trials (ITPC)* (`pop_ieeglab_phase`), with
@@ -39,8 +39,10 @@
   defaults follow the authors' code (MultimodalNeuroimagingLab/bpc_jupyter):
   15 to 1000 ms, each trial's mean over -500 to -50 ms subtracted, fewer
   components until the sum of their overlaps is at most 1 (`'overlap', 'max'`
-  gives the rule the paper writes: largest overlap below 0.5); two differ, 100
-  random starts instead of 20 and at least 5 trials per site. Menu *Basis
+  gives the rule the paper writes: largest overlap below 0.5); two differ: the
+  factorization runs to a tolerance of 1e-6 instead of 1e-5, so that the sites
+  at the border of two clusters no longer change cluster with the random seed,
+  and a site needs at least 5 trials. Menu *Basis
   profile curves of one channel (CCEP)* (`pop_ieeglab_bpc`), with a figure
   (`ieeglab_plot_bpc`): the significance matrix, the curves, each site's
   signal-to-noise, and the sites in 3D coloured by curve.
@@ -72,6 +74,13 @@
   with a single usable contact stopped the montage with an indexing error; the
   contact is now listed as skipped. Two channels with the same lead and number
   (A1 and A01) now give an error that names them.
+- **A blanked sample spread to every channel of a montage**
+  (`ieeglab_apply_montage`): a NaN in one contact made the same samples NaN in
+  every bipolar or custom channel. It now stays in the channels that use that
+  contact.
+- **Results of the old reference stayed on the dataset** after a common
+  average, CARLA or ICA re-reference (`pop_ieeglab_reref`); they are now
+  removed, as after a montage.
 
 ### Validation
 
