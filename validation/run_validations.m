@@ -5,7 +5,7 @@ function run_validations(outDir, varargin)
 % Usage:
 %   run_validations(outDir, 'fieldtrip', uci29Dir, 'laplacian_phase', uci29Dir, 'crp', crpDir, ...
 %       'erdetect', {ds004080Dir, erdetectDir}, 'ica', uci29Dir, ...
-%       'carla', {ds004977Dir, carlaDir, mnlDir})
+%       'carla', {ds004977Dir, carlaDir, mnlDir}, 'contrast', ds004194Dir)
 %
 % A validation runs when its data are given; each function's help says what to
 % download.
@@ -16,6 +16,9 @@ function run_validations(outDir, varargin)
 %   'erdetect'   validate_erdetect_ds004080: validate_erdetect_ds004080_out.mat
 %   'ica'        validate_icaref_michelmann: validate_icaref_michelmann_out.mat
 %   'carla'      validate_carla_huang_ds004977: carla_fig5.json
+%   'contrast'   validate_contrast_ds004194: contrast_ds004194_same_input.tsv,
+%                contrast_ds004194_one_sided.tsv, contrast_ds004194_whole_path.tsv,
+%                contrast_ds004194_welch.tsv
 % The re-referencing comparison on ds004696 (compare_references_ds004696, then
 % matched_pipeline_ds004696 and split_half_effects_ds004696) writes its own
 % output folder, which validation/figures/figures_rereferencing.py reads.
@@ -25,7 +28,7 @@ function run_validations(outDir, varargin)
 %
 % Cedric Cannard, iEEGLAB, 2026
 
-g = struct('fieldtrip', [], 'laplacian_phase', [], 'crp', [], 'erdetect', [], 'ica', [], 'carla', []);
+g = struct('fieldtrip', [], 'laplacian_phase', [], 'crp', [], 'erdetect', [], 'ica', [], 'carla', [], 'contrast', []);
 if mod(numel(varargin), 2), error('run_validations:args', 'Options come in name-value pairs.'); end
 for k = 1:2:numel(varargin)
     f = lower(char(varargin{k}));
@@ -64,6 +67,14 @@ if ~isempty(g.carla)
     out = validate_carla_huang_ds004977(g.carla{:});
     fid = fopen(fullfile(outDir, 'carla_fig5.json'), 'w');
     fwrite(fid, jsonencode(out.figure)); fclose(fid);
+end
+if ~isempty(g.contrast)
+    out = validate_contrast_ds004194(g.contrast);
+    for f = {'same_input', 'one_sided', 'whole_path', 'welch'}
+        T = out.(f{1});
+        if any(strcmp(T.Properties.VariableNames, 'trials')), T.trials = string(compose('%d %d', T.trials)); end
+        writetable(T, fullfile(outDir, ['contrast_ds004194_' f{1} '.tsv']), tsv{:});
+    end
 end
 fprintf('Validation outputs in %s\n', outDir);
 end

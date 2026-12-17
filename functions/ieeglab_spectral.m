@@ -40,6 +40,8 @@ function S = ieeglab_spectral(EEG, varargin)
 %                 contact (for the brain map). Default [0, epoch end].
 %   'condition'   only the epochs of this condition (event type at time 0, or
 %                 stimulation site for CCEP data). Default all.
+%   'channels'    contacts analysed, as indices. Default all. The output has one
+%                 row per contact given.
 %   'stim_exclude' spectrum of CCEP data: [start end] ms around each pulse
 %                 (continuous data) or around time 0 (epochs) that no segment
 %                 may overlap, so the spectrum is that of the ongoing activity,
@@ -91,6 +93,7 @@ p.addParameter('norm', 'db', @(x) any(strcmpi(x, {'db', 'relchange', 'ratio', 'n
 p.addParameter('band', [70 150]);
 p.addParameter('band_window', []);
 p.addParameter('condition', '');
+p.addParameter('channels', []);
 p.addParameter('stim_exclude', [-50 1000]);
 p.addParameter('artifact_window', [-5 15]);
 p.addParameter('keeptrials', false);
@@ -133,6 +136,15 @@ if epoched
     if isCCEP
         for n = 1:N, use(stimIdx{n}, n) = false; end
     end
+end
+if ~isempty(o.channels)                             % a part of the contacts: the sites and epochs are known by now
+    ch = o.channels(:)';
+    if ~isnumeric(ch) || any(ch < 1 | ch > C | ch ~= round(ch))
+        error('ieeglab_spectral:channels', '''channels'' holds contact indices, from 1 to %d.', C);
+    end
+    EEG.data = EEG.data(ch, :, :);
+    EEG.nbchan = numel(ch);
+    labels = labels(ch); bad = bad(ch); use = use(ch, :);
 end
 nTrials = sum(use, 2);
 if o.verbose && epoched && any(nTrials < N)

@@ -42,6 +42,9 @@ function [EEG, com] = ieeglab_import(file, varargin)
 % Here the data are read in single precision, a few channels at a time, only
 % the channels and the time that are asked for, and nothing is written to disk.
 %
+% A channel that the recording calls G1 (or POL G1) and channels.tsv G01 (or G1)
+% takes the name of channels.tsv, so that the sidecar files match it.
+%
 % The dataset is returned with its channel labels and types only. Coordinates,
 % events and channel status come from the sidecar files in the next step
 % (iEEGLAB > Load electrode coordinates and events, ieeglab_load), which finds
@@ -104,10 +107,12 @@ chTsv = ieeglab_bids_sibling(stub, 'channels');
 evTsv = ieeglab_bids_sibling(stub, 'events');
 types = repmat({''}, size(fileLabels));
 order = 1:numel(fileLabels);                 % order in which channels are returned
+inFile = fileLabels;                         % names in the recording, to read it; fileLabels: those returned
 if ~isempty(chTsv)
     ct = readtable(chTsv, 'FileType','text', 'Delimiter','\t', 'TextType','char');
     if all(ismember({'name','type'}, ct.Properties.VariableNames))
         tsvNames = strtrim(cellstr(ct.name))';
+        fileLabels = local_tsv_spelling(fileLabels, tsvNames, o.verbose && ~o.info);
         [tf, loc] = ismember(lower(tsvNames), lower(fileLabels));
         order = [loc(tf), setdiff(1:numel(fileLabels), loc(tf), 'stable')];   % channels.tsv order first
         ty = upper(strtrim(cellstr(ct.type)))';
@@ -115,6 +120,7 @@ if ~isempty(chTsv)
     end
 end
 labels = fileLabels(order);
+inFile = inFile(order);
 types  = types(order);
 
 sites = {}; siteOnset = []; evOnset = [];
@@ -201,7 +207,7 @@ switch ext
         step = 16;                             % channels per read: bounds the double-precision buffer
         for k = 1:step:numel(keep)
             idx = k:min(k + step - 1, numel(keep));
-            [~, X] = ieeglab_load_mefd(file, [], labels(keep(idx)), 'samples', [s0 s1]);
+            [~, X] = ieeglab_load_mefd(file, [], inFile(keep(idx)), 'samples', [s0 s1]);
             if size(X, 2) ~= n
                 error('ieeglab_import:short', 'Read %d samples, expected %d.', size(X, 2), n);
             end
@@ -227,7 +233,21 @@ switch ext
                 [~, E] = evalc('pop_loadbv(folder, [name ext], [a0+1 a1])');
                 E.data = E.data(order(keep), :);
             else
-                [~, E] = evalc('pop_biosig(file, ''channels'', order(keep), ''blockrange'', [a0 a1] / srate)');
+                % every channel, then the ones kept: pop_biosig can ignore 'channels'
+                % (EDF of ds003876: all 110 returned), and on a subset it takes the
+                % last channel read for a trigger channel and drops it
+                [~, E] = evalc('pop_biosig(file, ''blockrange'', [a0 a1] / srate)');
+                if size(E.data, 1) == numel(labels) - 1
+                    % the last channel was taken for a trigger channel: read it as data
+                    ev0 = E.event;
+                    [~, E] = evalc('pop_biosig(file, ''blockrange'', [a0 a1] / srate, ''importevent'', ''off'')');
+                    E.event = ev0;
+                end
+                if size(E.data, 1) ~= numel(labels)
+                    error('ieeglab_import:channels', 'Read %d channels of block %d, the header lists %d.', ...
+                        size(E.data, 1), b, numel(labels));
+                end
+                E.data = E.data(order(keep), :);
             end
             if size(E.data, 2) < m
                 error('ieeglab_import:short', 'Read %d samples of block %d, expected %d.', size(E.data, 2), b, m);
@@ -284,6 +304,28 @@ elseif ~isempty(o.sites), args = [args {'sites', cellstr(string(o.sites))}];
     if ~isequal(o.pad, [3 3]), args = [args {'pad', o.pad}]; end
 end
 com = sprintf('EEG = ieeglab_import(%s);', strjoin(cellfun(@local_lit, [{file} args], 'UniformOutput', false), ', '));
+end
+
+function labels = local_tsv_spelling(labels, tsv, verbose)
+% The recording may say G1 where channels.tsv and electrodes.tsv say G01 (ds004194),
+% or POL G1 where they say G1 (EDF files of Nihon Kohden systems, ds003876; EEG G1
+% elsewhere). A label without its own row takes the name that differs only by zeros
+% before a number or by such a prefix, when there is exactly one on each side.
+plain = @(c) regexprep(regexprep(lower(c), '^(pol|eeg|seeg|ecog)\s+', ''), '(?<!\d)0+(?=\d)', '');
+pl = plain(labels); pt = plain(tsv);
+free = find(~ismember(lower(labels), lower(tsv)));
+changed = {};
+for k = reshape(free, 1, [])
+    j = find(strcmp(pt, pl{k}));
+    if isscalar(j) && nnz(strcmp(pl, pl{k})) == 1
+        changed{end + 1} = sprintf('%s = %s', labels{k}, tsv{j}); %#ok<AGROW>
+        labels{k} = tsv{j};
+    end
+end
+if verbose && ~isempty(changed)
+    fprintf('[import] %d channels take the name of channels.tsv (%s%s).\n', numel(changed), strjoin(changed(1:min(end, 4)), ', '), ...
+        repmat(', ...', 1, numel(changed) > 4));
+end
 end
 
 function s = local_lit(x)

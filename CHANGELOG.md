@@ -4,6 +4,61 @@
 
 ### Added
 
+- **Entropy and aperiodic activity with ASCENT** (`ieeglab_ascent`,
+  menu *Entropy and aperiodic activity (ASCENT)*): fuzzy or sample entropy,
+  Higuchi or box-counting fractal dimension, or the aperiodic fit of each
+  contact, computed by the ASCENT plugin (Cannard & Delorme, 2026), which the
+  menu offers to install from the extension manager when it is missing. Bad and
+  flat contacts are left out; the dataset on disk is never rewritten. The
+  aperiodic fit defaults to a knee model from 1 to 45 Hz, as intracranial
+  spectra bend at a knee (Miller et al., 2009; Gao et al., 2020), and returns
+  the exponent, the offset, the knee frequency, its timescale
+  (1 / (2 pi f_knee)) and the fit's r². The values are drawn on the brain, or
+  as bars grouped by lead without coordinates (`ieeglab_plot_ascent`).
+  `validation/ascent_ds003848.m` compares NREM and REM sleep in overnight ECoG
+  (ds003848, two participants): fuzzy entropy, the knee-fit exponent and the
+  30 to 45 Hz exponent per contact and per epoch, tested on epochs. Tutorial page
+  [9-Entropy-aperiodic-ASCENT-ds003848](https://github.com/sccn/iEEGLAB/wiki/9-Entropy-aperiodic-ASCENT-ds003848).
+
+- **Heartbeat-evoked responses with BrainBeats**: tutorial page
+  [8-Heartbeat-evoked-responses-ds004696](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)
+  and `validation/hep_brainbeats_ds004696.m`. The ECG is imported with the
+  contacts, set aside during their preprocessing and bipolar montage, and put
+  back for BrainBeats (17 Dec 2026 or later), which analyses iEEGLAB datasets
+  contact by contact (HEP, HRSP and HRPC against surrogate heartbeats). On
+  ds004696 sub-07 at rest: three of 168 pairs differ from the surrogates, two of
+  them on one lead with opposite polarities; their checks (QRS complex,
+  pulsation, phase) are in the tutorial.
+
+- **Condition contrasts** (`ieeglab_contrast`): two or more conditions of a task
+  compared at every contact, as ERPs are compared on the scalp: the evoked
+  response, the power of a band over time (70-150 Hz by default), or
+  time-frequency power, each trial's baseline removed. Trials are the unit:
+  their condition labels are shuffled, the same way for every contact
+  (Maris & Oostenveld, 2007). The statistic is Welch's t (two conditions) or
+  Welch's F (more), each as the z with the same p on its own degrees of freedom,
+  so that unequal trial counts and unequal variances keep the test at its
+  level; `'variance', 'pooled'` gives FieldTrip's t and F. Within a contact,
+  clusters over time (and frequency) or the maximum statistic; over contacts,
+  the false discovery rate, and the clusters of the contacts kept are judged at
+  the matching level (Benjamini & Bogomolov, 2014). Conditions are event types,
+  patterns (`'FACES*'`) or pools of types. A trend over conditions
+  (`'values'`, one number per condition, such as the gap between two images):
+  the least-squares slope over trials, tested as a linear contrast of the
+  condition means with Welch's (1947) variance and degrees of freedom.
+  `'correct_time', 'mean'`: one test of each trial's mean over the window.
+  Every label assignment is used when
+  there are few; contacts that cannot reach significance with their trials are
+  marked; conditions recorded in blocks give a warning. Bad contacts, and on
+  CCEP data the stimulated ones, are not tested. Menu *Compare conditions*
+  (`pop_ieeglab_contrast`), with a figure (`ieeglab_plot_contrast`): the
+  conditions at one contact with the significant clusters, every contact over
+  time, time-frequency maps of each condition and of their difference, and the
+  difference on the brain. *Export results* writes the contacts and clusters
+  tables.
+- `ieeglab_spectral(..., 'channels', idx)`: the time-frequency transform of some
+  contacts only.
+
 - **Laplacian re-referencing** (`ieeglab_montage(EEG, 'laplacian')`,
   `pop_ieeglab_reref(EEG, 'method', 'laplacian')`): each contact minus the
   mean of its neighbours on its lead (RA2 - (RA1 + RA3)/2), as the Laplacian
@@ -69,6 +124,21 @@
   short epochs the two differ near the ends.
 
 ### Fixed
+
+- EDF and BDF import (`ieeglab_import`) failed when only some channels were
+  asked for: EEGLAB's EDF reader can ignore the channel list and
+  return every signal, and on a subset it can take the last channel for a
+  trigger channel and drop it. Every channel of a block is now read and the
+  ones asked for kept. Labels with a recording-system prefix (`POL G1`, as in
+  Nihon Kohden EDF files) now match `G1` in channels.tsv, so the channel types
+  apply (before, every channel was read, ECG and DC channels included).
+
+- **Channels whose names differ by a leading zero** (`ieeglab_import`): when a
+  recording names a contact G1 and its `channels.tsv` names it G01 (OpenNeuro
+  ds004194), the contact was not found and was dropped without a word: 39 of
+  91 channels were read, none of the grid. A label now takes the spelling of
+  `channels.tsv` when only leading zeros differ and the match is unique, and the
+  import says how many were renamed.
 
 - **Bipolar montage with a lead of one contact** (`ieeglab_montage`): a lead left
   with a single usable contact stopped the montage with an indexing error; the

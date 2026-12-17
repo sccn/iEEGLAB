@@ -126,7 +126,7 @@ for f = {'icaweights', 'icasphere', 'icawinv', 'icachansind', 'icaact'}
     if isfield(EEG, f{1}), EEG.(f{1}) = []; end
 end
 if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
-stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase', 'baseline_not_flat'});
+stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase', 'contrast', 'baseline_not_flat'});
 if ~isempty(stale), EEG.ieeglab = rmfield(EEG.ieeglab, stale); end
 
 M.labelold = cellstr(labels(inUse));

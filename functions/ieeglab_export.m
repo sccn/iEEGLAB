@@ -20,6 +20,8 @@ function [files, com] = ieeglab_export(EEG, outdir, opt)
 %   <prefix>_desc-cceplatency_ieeglab.tsv    explained variance) of the SIGNIFICANT
 %                                            responses; n/a elsewhere. The values of
 %                                            every tested pair are in the n1/crp TSV.
+%   <prefix>_desc-contrastcontacts_ieeglab.tsv  condition contrast (ieeglab_contrast):
+%   <prefix>_desc-contrastclusters_ieeglab.tsv  one row per contact, one per cluster
 %   <prefix>_desc-pipeline_ieeglab.json      provenance: every option used, plugin
 %                                            version, reference, bad channels
 %   <prefix>_ieeglab.mat                     all of the above as MATLAB variables
@@ -88,6 +90,10 @@ end
 if haveM
     R.ccep_matrix = EEG.ieeglab.ccep_matrix;
 end
+if isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'contrast') && isstruct(EEG.ieeglab.contrast) && isfield(EEG.ieeglab.contrast,'contacts')
+    R.contrast_contacts = EEG.ieeglab.contrast.contacts;
+    R.contrast_clusters = EEG.ieeglab.contrast.clusters;
+end
 R.pipeline = local_provenance(EEG, haveM);
 
 % ---------- plan every file first ----------
@@ -96,6 +102,10 @@ if any(strcmp(fmt,'tsv'))
     plan(end+1) = struct('file', fn('channels','tsv'), 'kind', 'table', 'data', {R.channels});
     if isfield(R,'n1'),  plan(end+1) = struct('file', fn('n1','tsv'),  'kind', 'table', 'data', {R.n1}); end
     if isfield(R,'crp'), plan(end+1) = struct('file', fn('crp','tsv'), 'kind', 'table', 'data', {R.crp}); end
+    if isfield(R,'contrast_contacts')
+        plan(end+1) = struct('file', fn('contrastcontacts','tsv'), 'kind', 'table', 'data', {R.contrast_contacts});
+        plan(end+1) = struct('file', fn('contrastclusters','tsv'), 'kind', 'table', 'data', {R.contrast_clusters});
+    end
     if haveM
         M = R.ccep_matrix;
         descs = struct('response','ccepresponse', 'amplitude_uv','ccepamplitude', 'latency_ms','cceplatency', ...

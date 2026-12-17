@@ -46,7 +46,9 @@ cb_surfaces   = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_surfaces(EEG
 cb_preprocess = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_preprocess(EEG);'     catch_strings.new_and_hist];
 cb_reref      = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_reref(EEG);'      catch_strings.new_and_hist];
 cb_spectral   = [try_strings.no_check '[~, LASTCOM] = pop_ieeglab_spectral(EEG);'    catch_strings.add_to_hist];   % figures only: the dataset is unchanged
+cb_ascent     = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_ascent(EEG);'     catch_strings.new_and_hist];
 cb_stats      = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_stats_subject(EEG);'  catch_strings.new_and_hist];
+cb_contrast   = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_contrast(EEG);'   catch_strings.new_and_hist];
 cb_phase      = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_phase(EEG);'      catch_strings.new_and_hist];
 cb_bpc        = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_bpc(EEG);'        catch_strings.new_and_hist];
 cb_matrix     = [try_strings.no_check 'LASTCOM = pop_ieeglab_ccep_matrix(EEG);' catch_strings.add_to_hist];
@@ -87,8 +89,10 @@ uimenu(menu_root, 'Label', 'Visualize electrodes', 'Callback', cb_vis_elec, 'use
 uimenu(menu_root, 'Label', 'Preprocess iEEG data', 'Callback', cb_preprocess, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'iEEG re-referencing (common average, CARLA, ICA, bipolar, Laplacian, montage)', 'Callback', cb_reref, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'Frequency analysis (spectra, time-frequency, band power)', 'Callback', cb_spectral, 'userdata', ondata);
+uimenu(menu_root, 'Label', 'Entropy and aperiodic activity (ASCENT)', 'Callback', cb_ascent, 'userdata', ondata);
 % Epoched data only (greyed out until Preprocess iEEG data has segmented the data)
 uimenu(menu_root, 'Label', 'Plot average of epochs, every channel (heatmap)', 'Callback', cb_heatmap, 'Separator', 'on', 'userdata', onepoch);
+uimenu(menu_root, 'Label', 'Compare conditions (evoked responses, band and time-frequency power)', 'Callback', cb_contrast, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'CCEP analysis (N1, CRP, connectivity)', 'Callback', cb_stats, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'Plot CRP of one site and contact', 'Callback', cb_crp, 'userdata', onepoch);
 uimenu(menu_root, 'Label', 'Basis profile curves of one channel (CCEP)', 'Callback', cb_bpc, 'userdata', onepoch);
@@ -123,7 +127,7 @@ end
 % because nothing checked this.
 for f = {'pop_ieeglab_import','ieeglab_import_fieldtrip','ieeglab_load','pop_ieeglab_surfaces','ieeglab_vis_elec','ieeglab_preprocess','pop_ieeglab_reref','pop_ieeglab_spectral', ...
          'ieeglab_stats_subject','pop_ieeglab_ccep_matrix','pop_ieeglab_topoplot','ieeglab_export','ieeglab_plot_heatmap','ieeglab_plot_crp', ...
-         'pop_ieeglab_phase','pop_ieeglab_bpc'}
+         'pop_ieeglab_contrast','pop_ieeglab_phase','pop_ieeglab_bpc','pop_ieeglab_ascent'}
     if isempty(which(f{1}))
         warning('eegplugin_ieeglab:missingCallback', ...
             'iEEGLAB menu item calls %s, which is not on the path. That menu item will fail.', f{1});
@@ -175,7 +179,9 @@ fns = {'pop_ieeglab_import', 'Import raw recording'; 'ieeglab_import_fieldtrip',
        'pop_ieeglab_surfaces', 'Choose brain surfaces'; 'ieeglab_vis_elec', 'Visualize electrodes'; ...
        'ieeglab_preprocess', 'Preprocess iEEG data'; ...
        'pop_ieeglab_reref', 'iEEG re-referencing'; 'pop_ieeglab_spectral', 'Frequency analysis'; ...
+       'pop_ieeglab_ascent', 'Entropy and aperiodic activity (ASCENT)'; ...
        'ieeglab_plot_heatmap', 'Average of epochs (heatmap)'; ...
+       'pop_ieeglab_contrast', 'Compare conditions'; ...
        'ieeglab_stats_subject', 'CCEP analysis'; 'ieeglab_plot_crp', 'CRP of one site and contact'; ...
        'pop_ieeglab_bpc', 'Basis profile curves'; 'pop_ieeglab_phase', 'Phase consistency across trials'; ...
        'pop_ieeglab_ccep_matrix', 'Connectivity matrix'; ...

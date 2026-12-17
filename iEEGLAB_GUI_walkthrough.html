@@ -113,6 +113,7 @@
     <button type="button" role="tab" data-tab="refs" aria-selected="false">Re-referencing compared</button>
     <button type="button" role="tab" data-tab="carla" aria-selected="false">CARLA on its authors' data</button>
     <button type="button" role="tab" data-tab="more" aria-selected="false">Laplacian, profile curves, phase</button>
+    <button type="button" role="tab" data-tab="contrast" aria-selected="false">Condition contrasts</button>
   </div>
 
   <div class="progress" role="status" aria-live="polite">
@@ -943,6 +944,86 @@ EEG.ieeglab.phase.phase_only                          % per contact</code></pre>
   <i>Neuroscience, 146</i>(4), 1435-1444.</p>
   <p class="ref">Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., &amp; Pennartz, C. M. A. (2010). The pairwise
   phase consistency: A bias-free measure of rhythmic neuronal synchronization. <i>NeuroImage, 51</i>(1), 112-122.</p>
+  </section>
+
+  <section class="tab" data-tab="contrast" data-key="ieeglab-contrast1-" hidden>
+  <p class="intro">A visual task, analysed as ERPs are on the scalp: at every contact, do the responses to two categories
+  of images differ, when, and at which frequencies? sub-p12 of the Visual ECoG dataset (Groen et al., 2022; Brands et al.,
+  2024): grids and strips over occipital and temporal cortex and four depth leads; images of six categories in random
+  order, 96 of each over four runs. Condition contrasts are in the development version (clone the repository) until the
+  next release.</p>
+
+  <h2 id="contrast-data">1. Data</h2>
+  <p>sub-p12 of <a href="https://openneuro.org/datasets/ds004194">ds004194</a> (CC0), task sixcatloctemporal, runs 1 to 4:
+  165 MB with the <a href="https://aws.amazon.com/cli/">AWS command line</a> (no account needed). Keep the folder
+  structure. Reading BrainVision files needs the <b>bva-io</b> plugin (<span class="menu">File &gt; Manage EEGLAB
+  extensions</span>).</p>
+  <pre><code>aws s3 sync --no-sign-request s3://openneuro.org/ds004194 ds004194 --exclude "*" --include "sub-p12/ses-nyuecog01/ieeg/*sixcatloctemporal*" --include "sub-p12/ses-nyuecog01/ieeg/*_electrodes.tsv" --include "sub-p12/ses-nyuecog01/ieeg/*_coordsystem.json" --include "dataset_description.json" --include "participants.tsv" --include "task-sixcatloctemporal_events.json"</code></pre>
+  <div class="note">Half of the images are shown once for one of six durations (17 to 533 ms), half twice for 133 ms with
+  one of six gaps. The event names say both (<code>FACES-TWOPULSE-4</code>). Every category has the same twelve timings,
+  so pooling them keeps the categories comparable.</div>
+
+  <h2 id="contrast-steps">2. Steps</h2>
+  <ol class="steps">
+    <li data-o="Each run"><span class="menu">iEEGLAB &gt; Import raw recording</span>: the <code>ds004194</code> folder,
+      then run 1. <span class="menu">Load electrode coordinates and events</span>: <i>Column holding the event/condition
+      name</i> <code>trial_name</code>. <span class="menu">Preprocess iEEG data</span>: untick <i>Drop stimulation sites /
+      conditions with too few trials</i> (each timing of each category has 2 trials per run; the contrast pools them),
+      line noise 60 120 180 Hz, epochs -500 to 1000 ms, baseline -200 to 0 ms. The same for runs 2, 3 and 4.
+      <div class="expect"><b>Expect</b>76 of 91 channels with their positions; 3 depth contacts marked bad in
+      <code>channels.tsv</code> and removed. The recording names the contacts G1, PT1, DAM1, the sidecar files G01, PT01,
+      DAM01: the import uses the sidecar names and says so. 144 epochs per run.</div>
+      <details class="cmd"><summary>Command line</summary><pre><code>d = fullfile('ds004194', 'sub-p12', 'ses-nyuecog01', 'ieeg');
+for r = 1:4
+    EEG = ieeglab_import(fullfile(d, sprintf('sub-p12_ses-nyuecog01_task-sixcatloctemporal_acq-clinical_run-%02d_ieeg.vhdr', r)));
+    EEG = ieeglab_load(EEG, struct('event_field', 'trial_name'));
+    EEG = ieeglab_preprocess(EEG, struct('apply_notch', true, 'notch', [60 120 180], 'apply_epoch', true, ...
+        'epoch_window', [-500 1000], 'remove_bad_channels', true, 'apply_baseline', true, 'baseline_period', [-200 0]));
+    ALLEEG(r) = EEG;
+end</code></pre></details></li>
+
+    <li data-o="Merge, common average"><span class="menu">Edit &gt; Merge datasets</span>: the four preprocessed runs.
+      Then <span class="menu">iEEGLAB &gt; iEEG re-referencing</span>: <i>Common average (all good channels)</i>.
+      <div class="expect"><b>Expect</b>576 epochs, 73 contacts.</div>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_mergeset(ALLEEG, 1:4, 0);
+EEG = pop_ieeglab_reref(EEG, 'method', 'car');</code></pre></details></li>
+
+    <li data-o="High-frequency activity"><span class="menu">iEEGLAB &gt; Compare conditions</span>: type
+      <code>FACES*, BUILDINGS*</code> (a <code>*</code> takes every timing), <i>Measure</i> power of a band, <i>Band</i>
+      70 150, <i>Window tested</i> 0 800, <i>Baseline</i> -300 0, the rest as it is (clusters over time, false discovery
+      rate over contacts, 5000 permutations).
+      <div class="expect"><b>Expect</b>6 of 73 contacts differ, all with more 70-150 Hz power for faces: G01, G02, G19, PT03, PT04 and DPM04. PT04 differs most (p = 0.0002, 0.007 after the false discovery rate): power rises to about 11.5 dB for faces and 5 dB for buildings, faces 3.9 dB above buildings over 0 to 800 ms, one cluster from 70 to 650 ms. With contact coordinates, a second figure draws each significant contact's difference on the brain.</div>
+      <figure class="shot"><img src="tutorial/images/walkthrough/K3_contrast_window.png" alt="Compare conditions" onerror="this.closest('figure').style.display='none'"></figure>
+      <figure class="shot"><img src="tutorial/images/walkthrough/K4_contrast_band.png" alt="High-frequency activity, faces against buildings" onerror="this.closest('figure').style.display='none'"></figure>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_contrast(EEG, 'conditions', {'FACES*', 'BUILDINGS*'}, 'names', {'faces', 'buildings'}, ...
+    'measure', 'band', 'band', [70 150], 'window', [0 800], 'baseline', [-300 0]);
+EEG.ieeglab.contrast.contacts(EEG.ieeglab.contrast.contacts.significant, :)</code></pre></details></li>
+
+    <li data-o="Time-frequency power">The same, <i>Measure</i> time-frequency power, <i>Frequencies</i>
+      <code>[8:4:40 50:10:150]</code>.
+      <div class="expect"><b>Expect</b>5 contacts differ: G01, G02, PT03 and PT04 with more power for faces, G10 with less. At PT04 the cluster covers 8 to 150 Hz from about 50 to 800 ms, a broadband increase strongest above 30 Hz; its edges are descriptive.</div>
+      <figure class="shot"><img src="tutorial/images/walkthrough/K5_contrast_timefreq.png" alt="Time-frequency power" onerror="this.closest('figure').style.display='none'"></figure>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_contrast(EEG, 'conditions', {'FACES*', 'BUILDINGS*'}, 'names', {'faces', 'buildings'}, ...
+    'measure', 'timefreq', 'freqs', [8:4:40 50:10:150], 'timestep', 20, 'window', [0 800], 'baseline', [-300 0], 'channel', 'PT04');</code></pre></details></li>
+
+    <li data-o="Evoked responses">The same, <i>Measure</i> evoked response, <i>Baseline</i> empty (removed in step 1).
+      <div class="expect"><b>Expect</b>5 contacts differ: G01, G09, PT02 and PT04 more positive for faces, G13 more negative. At G01 the response to faces stays positive from about 110 to 670 ms while that to buildings goes negative (p = 0.0002).</div>
+      <figure class="shot"><img src="tutorial/images/walkthrough/K6_contrast_erp.png" alt="Evoked responses" onerror="this.closest('figure').style.display='none'"></figure>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_contrast(EEG, 'conditions', {'FACES*', 'BUILDINGS*'}, 'names', {'faces', 'buildings'}, 'window', [0 800]);</code></pre></details></li>
+
+    <li data-o="Six categories">Select all six categories, or type <code>FACES*, BUILDINGS*, BODIES*, OBJECTS*, SCENES*,
+      SCRAMBLED*</code>, <i>Measure</i> power of a band: does any category differ from the others (Welch's F)?
+      <div class="expect"><b>Expect</b>12 contacts differ: the six of step 3 and G03, G10, G11, G12, G18 and G26. At PT04, faces stand out; bodies, buildings and objects come next, scenes and scrambled images last. Welch's F says that some category differs, not which: compare two of them (step 3) to find out.</div>
+      <figure class="shot"><img src="tutorial/images/walkthrough/K7_contrast_six.png" alt="Six categories" onerror="this.closest('figure').style.display='none'"></figure></li>
+  </ol>
+  <p class="ref">Brands, A. M., Devore, S., Devinsky, O., Doyle, W., Flinker, A., Friedman, D., Dugan, P., Winawer, J., &amp;
+  Groen, I. I. A. (2024). Temporal dynamics of short-term neural adaptation across human visual cortex. <i>PLOS
+  Computational Biology, 20</i>(5), e1012161.</p>
+  <p class="ref">Groen, I. I. A., Piantoni, G., Montenegro, S., Flinker, A., Devore, S., Devinsky, O., Doyle, W., Dugan, P.,
+  Friedman, D., Ramsey, N. F., Petridou, N., &amp; Winawer, J. (2022). Temporal dynamics of neural responses in human visual
+  cortex. <i>Journal of Neuroscience, 42</i>(40), 7562-7580.</p>
+  <p class="ref">Maris, E., &amp; Oostenveld, R. (2007). Nonparametric statistical testing of EEG- and MEG-data. <i>Journal of
+  Neuroscience Methods, 164</i>(1), 177-190.</p>
   </section>
 
   <footer>iEEGLAB, Cedric Cannard. Tick each step as you go (saved in this browser only, per tab).</footer>

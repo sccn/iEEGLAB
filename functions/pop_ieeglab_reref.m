@@ -338,7 +338,7 @@ if hadBaseline
     EEG = ieeglab_rm_baseline(EEG);
 end
 % results computed on the data before this reference no longer describe them
-stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase'});
+stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase', 'contrast'});
 if ~isempty(stale), EEG.ieeglab = rmfield(EEG.ieeglab, stale); end
 EEG = eeg_checkset(EEG);
 

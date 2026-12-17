@@ -94,6 +94,57 @@ tc.verifyError(@() ieeglab_import(setf, 'types', {'DBS'}, 'verbose', false), 'ie
 tc.verifyError(@() ieeglab_import(setf, 'sites', {'ZZ1-ZZ2'}, 'verbose', false), 'ieeglab_import:unknownSite');
 end
 
+function test_labels_that_differ_by_leading_zeros(tc)
+% The recording says RA1, the sidecars RA01 (as in ds004194): the channel takes
+% the sidecars' name, and its data stay its own
+O = tc.TestData.O;
+d = fullfile(tc.TestData.tmp, 'zeros'); mkdir(d);
+E = O; E.data = E.data(1:4, 1:1000); E.pnts = 1000; E.nbchan = 4; E.chanlocs = E.chanlocs(1:4); E.event = []; E.urevent = [];
+new = {'G1', 'G10', 'H2', 'H02'}; [E.chanlocs.labels] = new{:};
+E = eeg_checkset(E);
+evalc('pop_saveset(E, ''filename'', ''sub-01_task-x_ieeg.set'', ''filepath'', d)');
+local_write(fullfile(d, 'sub-01_task-x_channels.tsv'), sprintf('name\ttype\nG01\tECOG\nG10\tECOG\nH02\tSEEG\n'));
+[~, I] = evalc('ieeglab_import(fullfile(d, ''sub-01_task-x_ieeg.set''))');
+tc.verifyEqual({I.chanlocs.labels}, {'G01', 'G10', 'H02'}, 'H2 stays apart from H02, which has its own row.');
+tc.verifyEqual(I.data, single(E.data([1 2 4], :)));
+end
+
+function test_labels_with_a_system_prefix(tc)
+% The recording says POL G1 (Nihon Kohden EDF, as in ds003876), the sidecars G1:
+% the types of channels.tsv apply, so the ECG channel is left out
+O = tc.TestData.O;
+d = fullfile(tc.TestData.tmp, 'prefix'); mkdir(d);
+E = O; E.data = E.data(1:4, 1:1000); E.pnts = 1000; E.nbchan = 4; E.chanlocs = E.chanlocs(1:4); E.event = []; E.urevent = [];
+new = {'POL G1', 'POL G2', 'POL EKG1', 'EEG H1'}; [E.chanlocs.labels] = new{:};
+E = eeg_checkset(E);
+evalc('pop_saveset(E, ''filename'', ''sub-01_task-y_ieeg.set'', ''filepath'', d)');
+local_write(fullfile(d, 'sub-01_task-y_channels.tsv'), sprintf('name\ttype\nG1\tECOG\nG2\tECOG\nEKG1\tECG\nH1\tSEEG\n'));
+[~, I] = evalc('ieeglab_import(fullfile(d, ''sub-01_task-y_ieeg.set''))');
+tc.verifyEqual({I.chanlocs.labels}, {'G1', 'G2', 'H1'});
+tc.verifyEqual(I.data, single(E.data([1 2 4], :)));
+end
+
+function test_edf_subset_of_channels(tc)
+% EDF read through pop_biosig: a subset of the channels (types of channels.tsv),
+% each with its own data, including a quiet last channel (pop_biosig takes such
+% a channel for a trigger channel)
+tc.assumeTrue(exist('pop_writeeeg', 'file') == 2 && exist('sopen', 'file') == 2, 'Biosig not installed');
+d = fullfile(tc.TestData.tmp, 'edf'); mkdir(d);
+fs = 256; n = 20 * fs; rng(7);
+X = 100 * randn(5, n); X(5, :) = 50 * round(sin(2 * pi * (1:n) / fs));   % few distinct values
+E = eeg_emptyset(); E.data = X; E.nbchan = 5; E.pnts = n; E.trials = 1; E.srate = fs; E.xmin = 0;
+E.chanlocs = struct('labels', {'POL G1', 'POL G2', 'POL EKG1', 'POL G3', 'POL G4'});
+E = eeg_checkset(E);
+f = fullfile(d, 'sub-01_task-rest_ieeg.edf');
+evalc('pop_writeeeg(E, f, ''TYPE'', ''EDF'')');
+local_write(fullfile(d, 'sub-01_task-rest_channels.tsv'), ...
+    sprintf('name\ttype\nG1\tECOG\nG2\tECOG\nEKG1\tECG\nG3\tECOG\nG4\tECOG\n'));
+[~, I] = evalc('ieeglab_import(f)');
+tc.verifyEqual({I.chanlocs.labels}, {'G1', 'G2', 'G3', 'G4'});
+tc.verifyEqual(I.pnts, n);
+tc.verifyEqual(double(I.data), X([1 2 4 5], :), 'AbsTol', 0.05 * max(abs(X(:))) / 100);   % EDF stores 16 bits
+end
+
 function test_mef3_round_trip(tc)
 % A small MEF3 session written here, read back by type and by site: values,
 % channel order (channels.tsv, not the file's own) and window.

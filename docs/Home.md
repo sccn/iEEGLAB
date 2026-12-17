@@ -15,6 +15,9 @@ opens, and the same step from the command line.
 | [Re-referencing compared](4-Re-referencing-compared.md) | ds004696 sub-02, full recording | Six re-referencing schemes against the published CRP of this participant |
 | [CARLA on its authors' data](5-CARLA-ds004977.md) | ds004977 sub-1, run 2 (304 MB download) | CARLA with its authors' settings on the recording of their Figure 5, against the common average of all good channels |
 | [Laplacian, basis profile curves, phase](6-Laplacian-profile-curves-phase.md) | ds004696 sub-02, full recording | The Laplacian reference, basis profile curves of one contact, phase consistency across trials and power |
+| [Condition contrasts](7-Condition-contrasts-ds004194.md) | ds004194 sub-p12, four runs (165 MB download) | A visual task: faces against buildings at every contact, evoked responses, high-frequency activity and time-frequency power, with permutation statistics; against FieldTrip |
+| [Heartbeat-evoked responses with BrainBeats](8-Heartbeat-evoked-responses-ds004696.md) | ds004696 sub-07, the resting stretch (1.3 GB download) | Stereo-EEG with its ECG on to BrainBeats: HEP, HRSP and HRPC of every bipolar pair against surrogate heartbeats, and how to tell a neural response from the QRS complex or arterial pulsation |
+| [Entropy and aperiodic activity with ASCENT](9-Entropy-aperiodic-ASCENT-ds003848.md) | ds003848 RESP0521 and RESP0699, scored NREM and REM intervals of one night (about 8 GB download) | Fuzzy entropy and the aperiodic exponent (knee fit, and 30 to 45 Hz) of every ECoG contact with the ASCENT plugin, NREM against REM sleep, and why both measures see one spectral change |
 
 Each page also opens from **Help > iEEGLAB documentation** in EEGLAB. The same steps, with a checklist, are in
 `iEEGLAB_GUI_walkthrough.html` in the plugin folder (also in that menu), and the first two tutorials as one script in

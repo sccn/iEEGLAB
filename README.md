@@ -23,10 +23,13 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 | Stimulation-artifact blanking, line-noise removal, filtering, epoching, trial and channel rejection, baseline | Preprocess iEEG data | `ieeglab_preprocess` |
 | Re-referencing: CARLA (CCEP), common average, lowest-variance subset, ICA-based, bipolar, Laplacian, custom montages (e.g. a local average) | iEEG re-referencing | `pop_ieeglab_reref`, `ieeglab_montage` |
 | Power spectrum of each contact; time-frequency power and band power (high-frequency activity by default), on the brain, with a permutation test of each contact's band power against its baseline | Frequency analysis | `pop_ieeglab_spectral`, `ieeglab_spectral`, `ieeglab_band_stats` |
+| Fuzzy or sample entropy, fractal dimension or the aperiodic exponent of each contact (a fit with a knee, 1 to 45 Hz, by default), computed by the ASCENT plugin, which the menu offers to install; on the brain, or as bars by lead | Entropy and aperiodic activity (ASCENT) | `pop_ieeglab_ascent`, `ieeglab_ascent`, `ieeglab_plot_ascent` |
 | Average of the epochs of every channel, as an image (channels by time) | Plot average of epochs, every channel (heatmap) | `ieeglab_plot_heatmap` |
 | CRP (sEEG) and N1 (ECoG) with permutation statistics; connectivity matrix | CCEP analysis (N1, CRP, connectivity) | `ieeglab_stats_subject` |
 | Basis profile curves (CCEP): the few response shapes that the stimulation sites evoke at one channel, and which sites evoke each | Basis profile curves of one channel (CCEP) | `pop_ieeglab_bpc`, `ieeglab_bpc`, `ieeglab_plot_bpc` |
 | Phase consistency across trials (ITPC, pairwise phase consistency) and whether power rises with it (if not, a phase reset or a response too weak for its power to show) | Phase consistency across trials (ITPC) | `pop_ieeglab_phase`, `ieeglab_phase`, `ieeglab_plot_phase` |
+| Conditions of a task compared at every contact (evoked responses, band power, time-frequency power), as ERPs on the scalp: a permutation test over trials, clusters over time, false discovery rate over contacts | Compare conditions | `pop_ieeglab_contrast`, `ieeglab_contrast`, `ieeglab_plot_contrast` |
+| Heartbeat-evoked responses (HEP, HRSP, HRPC) of every contact against surrogate heartbeats, with the BrainBeats plugin (the ECG imported with the contacts) | Tools > BrainBeats | `brainbeats_process` (BrainBeats) |
 | One site-contact pair (CRP), the connectivity matrix, values on the brain (grids painted on the cortex, depth contacts as clouds, as FieldTrip) | Plot CRP of one site and contact; Plot connectivity matrix; Plot electrode values on brain | `ieeglab_plot_crp`, `ieeglab_plot_ccep_matrix`, `ieeglab_topoplot` |
 | Export (TSV, JSON, MAT) | Export results | `ieeglab_export` |
 
@@ -77,6 +80,9 @@ window or figure that opens, and the same step from the command line.
 | [Re-referencing compared](https://github.com/sccn/iEEGLAB/wiki/4-Re-referencing-compared): six schemes against the published CRP | ds004696 sub-02, full recording |
 | [CARLA on its authors' data](https://github.com/sccn/iEEGLAB/wiki/5-CARLA-ds004977): the recording of their Figure 5, against the common average | ds004977 sub-1, run 2 |
 | [Laplacian, basis profile curves, phase](https://github.com/sccn/iEEGLAB/wiki/6-Laplacian-profile-curves-phase): the Laplacian reference, the response shapes of one contact, phase consistency and power | ds004696 sub-02, full recording |
+| [Condition contrasts](https://github.com/sccn/iEEGLAB/wiki/7-Condition-contrasts-ds004194): faces against buildings in a visual task, evoked responses, high-frequency activity and time-frequency power, against FieldTrip | ds004194 sub-p12, four runs |
+| [Heartbeat-evoked responses with BrainBeats](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696): stereo-EEG with its ECG on to BrainBeats, HEP, HRSP and HRPC of every bipolar pair against surrogate heartbeats | ds004696 sub-07, resting stretch |
+| [Entropy and aperiodic activity with ASCENT](https://github.com/sccn/iEEGLAB/wiki/9-Entropy-aperiodic-ASCENT-ds003848): fuzzy entropy and the aperiodic exponent of every contact in NREM and REM sleep of the same night | ds003848 RESP0521 and RESP0699, overnight ECoG |
 
 The first two run on small extracts of public recordings that ship with the
 plugin, at their native sampling rate (2048 Hz), each in one folder: the EEGLAB
@@ -266,6 +272,92 @@ EEG = pop_ieeglab_phase(EEG, 'condition', 'RA2-RA3', 'band', [4 12], 'window', [
 EEG.ieeglab.phase.phase_only                                  % per contact: phase consistency rises, power does not
 ```
 
+## Condition contrasts
+
+For task experiments: are the responses to two conditions different, and where?
+Each contact is tested, as ERPs are compared at each scalp electrode. The measure
+is the evoked response, the power of a band over time (70-150 Hz by default), or
+time-frequency power; for power, each trial's own baseline (in dB) is removed.
+Trials are the unit, so the answer is about one participant's contacts. At every
+time (and frequency) Welch's t compares two conditions, Welch's F more; each is
+given as the z with the same p on its own degrees of freedom. The trials'
+condition labels are then shuffled, the same way for every contact
+(Maris & Oostenveld, 2007). Within a contact, clusters of neighbouring times (and
+frequencies) or the maximum statistic hold the chance of any false result at
+alpha; over contacts, the false discovery rate. A cluster says that the
+conditions differ, not exactly when (Sassenhagen & Draschkow, 2019).
+
+Conditions that carry a number (the gap between two images, a contrast level) can
+be tested for a trend instead (`'values'`): the slope of the data on that number,
+over trials, as a linear contrast of the condition means with Welch's (1947)
+variance and degrees of freedom. `'correct_time', 'mean'` tests each trial's mean
+over the window once, as the mean amplitude of an ERP component.
+
+Unequal trial counts are fine: every trial is used. With the pooled variance (the
+t of FieldTrip's `indepsamplesT`, `'variance', 'pooled'`), a permutation test is
+off its level when the counts and the variances both differ; with Welch's
+statistic as z it stays at it (`validation/simulate_contrast_null.m`). With few
+trials, all label assignments are used and contacts that could not reach
+significance are marked. Conditions must come in random order: a warning says
+when they come in blocks.
+
+```matlab
+EEG = pop_ieeglab_contrast(EEG, 'conditions', {'FACES*', 'BUILDINGS*'}, 'measure', 'band', 'baseline', [-300 0]);
+EEG.ieeglab.contrast.contacts                                 % p, significant, the strongest cluster's times
+EEG.ieeglab.contrast.clusters                                 % every cluster: times, frequencies, mass, p
+EEG = pop_ieeglab_contrast(EEG, 'conditions', {'face', {'house', 'tool'}}, 'measure', 'timefreq', 'freqs', 4:2:150);
+EEG = pop_ieeglab_contrast(EEG, 'conditions', {'*-TWOPULSE-1', '*-TWOPULSE-3', '*-TWOPULSE-6'}, 'values', log2([17 67 533]), ...
+    'measure', 'band', 'window', [0 1200], 'correct_time', 'mean', 'tail', 'positive');   % does the response grow with the gap?
+```
+
+## Heartbeat-evoked responses with BrainBeats
+
+iEEGLAB datasets go on to other EEGLAB plugins. [BrainBeats](https://github.com/amisepa/BrainBeats)
+(Cannard et al., 2024) recognizes them as intracranial and computes, at every
+contact, the heartbeat-evoked potential (HEP), the power locked to the
+heartbeats with the HEP subtracted (HRSP) and the phase consistency across
+heartbeats (HRPC), each against surrogate heartbeats, family-wise over contacts
+and latencies. Import the ECG with the contacts (`'types', {'SEEG','ECG'}`), set
+it aside while the contacts are preprocessed and re-referenced, put it back, and
+run BrainBeats without its scalp-EEG cleaning; the
+[tutorial](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)
+gives every step. A heartbeat-locked response at a contact may still be the QRS
+complex (near 0 ms, following the ECG) or arterial pulsation (local, starting
+before the R-peak): the tutorial shows how to check.
+
+```matlab
+HEP = brainbeats_process(EEG, 'analysis', 'hep', 'heart_signal', 'ecg', 'heart_channels', {'ECG'}, ...
+    'clean_eeg', false, 'hep_surrogates', 100);
+HEP.brainbeats.surrogate.hep.p_tmax                           % contacts x latencies, family-wise p
+```
+
+## Entropy and aperiodic activity with ASCENT
+
+*iEEGLAB > Entropy and aperiodic activity (ASCENT)* computes one value per
+contact with the ASCENT plugin (Cannard & Delorme, 2026): fuzzy entropy (the
+default), sample entropy, Higuchi or box-counting fractal dimension, or the
+aperiodic fit of the power spectrum. When ASCENT is missing or older than 2.2,
+the menu offers to install it from EEGLAB's extension manager. Bad and flat
+contacts are left out, no scalp map is drawn, and the dataset on disk is not
+rewritten. The aperiodic fit is a knee model from 1 to 45 Hz by default, as
+intracranial spectra bend at a knee (Gao et al., 2020);
+`'aperiodicmode', 'fixed', 'freqrange', [30 45]` gives the 30 to 45 Hz exponent
+of Lendner et al. (2020). Entropy and fractal values depend on the sampling rate
+and the data length: compare contacts, states or participants at the same rate
+and duration, after line-noise removal. With a tolerance set as a fraction of
+each epoch's standard deviation, entropy follows the shape of the spectrum: in
+overnight ECoG (ds003848), entropy was higher and the exponent flatter in REM
+than in NREM sleep, and across contacts the change in entropy followed the
+change in the share of power above 20 Hz (`validation/ascent_ds003848.m`;
+[tutorial](https://github.com/sccn/iEEGLAB/wiki/9-Entropy-aperiodic-ASCENT-ds003848)).
+
+```matlab
+EEG = pop_ieeglab_ascent(EEG, 'measure', 'FuzzEn');          % one value per contact
+EEG = pop_ieeglab_ascent(EEG, 'measure', 'Aperiodic');       % knee fit, 1-45 Hz
+EEG.ieeglab.ascent.Aperiodic.exponent                         % also .offset, .knee_hz, .r_squared
+ieeglab_plot_ascent(EEG, 'FuzzEn');                           % on the brain, or bars by lead
+```
+
 ## Validation
 
 ```matlab
@@ -289,12 +381,17 @@ the path: `addpath(fullfile(fileparts(which('eegplugin_ieeglab')), 'validation')
 | `validate_car_huang_ds004977` | The CARLA authors' common average (Huang et al., 2024) | ds004977 sub-1 run-02 (public samples: site RMO8-RMO9 only) |
 | `validate_bpc_authors` (`.m`, then `.py`) | The basis profile curve authors' Python code (Miller et al., 2021): its functions and the steps of its notebook, on the same trials. At three channels of ds004696 sub-02: significance matrix within 1e-14, the same curves (r = 1.0000), sites per curve and signal-to-noise (within 1e-13) for every seed of the authors' code when it runs to iEEGLAB's convergence (tolerance 1e-7); at their 1e-5, one or two sites at the border of two clusters move between seeds | any CCEP dataset |
 | `validate_laplacian_phase_uci29` | FieldTrip's Laplacian montage (same values); for phase consistency, a direct computation from the definitions (within 2e-14) and EEGLAB's inter-trial coherence (r at least 0.998) | SubjectUCI29 depth leads |
+| `validate_contrast_ds004194`, `simulate_contrast_null` | FieldTrip's cluster statistics (`ft_timelockstatistics`, `ft_freqstatistics`, `indepsamplesT`) on the same trials: t within 3e-14, all 3,311 clusters with the same points and mass; from the raw files with FieldTrip's own pipeline, r = 0.98 to 0.999. Without any difference (1/f noise, 12 to 400 trials per condition, unequal variances): 4.1% to 5.8% of contacts significant at 0.05 | ds004194 sub-p12 (faces against buildings and against the other categories), and simulated data |
+| `compare_brands_ds004194` | The category-selective contacts published by Brands et al. (2024), each category tested against the other five: iEEGLAB finds 10 of their 36 contacts (d′ ≥ 0.5) and 5 of their 8 (d′ ≥ 1) selective for the same category, more with more trials (7 of 17 at 72 trials per category, 0 of 11 at 24); their selectivity is measured on the averaged response, not over trials ([Condition contrasts](https://github.com/sccn/iEEGLAB/wiki/7-Condition-contrasts-ds004194)) | ds004194 sub-p11 to sub-p14 and the authors' derivatives |
+| `adaptation_brands_ds004194` | Adaptation to a repeated image (Brands et al., 2024), with the trend test over conditions: the response to the second image grows with the gap at 20 of 25 responsive contacts of sub-p14 and 6 of 60 elsewhere; none passes on the same test where nothing depends on the gap; recovery grows with the gap in V1 to V3, VOTC and LOTC, as published; the published differences between areas are differences between participants here ([Condition contrasts](https://github.com/sccn/iEEGLAB/wiki/7-Condition-contrasts-ds004194)) | ds004194 sub-p11 to sub-p14 and the authors' derivatives |
+| `hep_brainbeats_ds004696` | Heartbeat-evoked responses with BrainBeats on the resting stretch: the family-wise pairs, their regions, the HEP before the R-peak, the correlation with the ECG, phase consistency with and without the HEP, the threshold without clipping, and time-shifted heartbeat trains for the false-positive rate (none of 200 with a family-wise point) ([Heartbeat-evoked responses](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)) | ds004696 sub-07 and sub-01 |
+| `ascent_ds003848` | Sleep stages with ASCENT: 10 NREM and 10 REM epochs of 30 s per participant, common average. Fuzzy entropy higher and the knee-fit exponent flatter in REM at most contacts; on the median over contacts, every REM epoch apart from every NREM epoch in both participants; the 30 to 45 Hz exponent in one participant only. Each stage is one stretch of the night, so stage and time of night are not separated | ds003848 RESP0521 and RESP0699 (overnight ECoG) |
 | `validate_carla_huang_ds004977` | The CARLA authors' code (Huang et al., 2024), on the site of their Figure 5 | ds004977 sub-1 run-02, site RMO8-RMO9 |
 | `compare_references_ds004696`, `matched_pipeline_ds004696`, `split_half_effects_ds004696` | The published CRP of ds004696 sub-02 (Ojeda Valencia et al., 2023), with each re-referencing scheme and with the paper's own settings ([Re-referencing compared](https://github.com/sccn/iEEGLAB/wiki/4-Re-referencing-compared)) | ds004696 sub-02 |
 
 `run_validations` runs `validate_fieldtrip_uci29`,
 `validate_laplacian_phase_uci29`, `validate_crp_scripts`,
-`validate_erdetect_ds004080`, `validate_icaref_michelmann` and
+`validate_erdetect_ds004080`, `validate_icaref_michelmann`, `validate_contrast_ds004194` and
 `validate_carla_huang_ds004977` on the data given and writes what they return
 to one folder. The figures are drawn in Python (NumPy, SciPy, Matplotlib):
 `validation/figures/figures_validations.py` for FieldTrip, CRP, N1 and CARLA,
@@ -315,14 +412,20 @@ and the methods you use; each method prints its reference when it runs. Much of
 the CCEP methodology comes from Dora Hermes and the Multimodal Neuroimaging Lab
 ([github.com/MultimodalNeuroimagingLab](https://github.com/MultimodalNeuroimagingLab)).
 
+- Cannard, C., Wahbeh, H., & Delorme, A. (2024). BrainBeats as an open-source EEGLAB plugin to jointly analyze EEG and cardiovascular signals. *Journal of Visualized Experiments*, (206), e65829. https://doi.org/10.3791/65829
+- Cannard, C., & Delorme, A. (2026). Introducing the "ASCENT" EEGLAB plugin: Aperiodic signal complexity estimation for neurophysiological time series. *Entropy, 28*(12), 1301. https://doi.org/10.3390/e28121301
 - de Cheveigné, A. (2020). ZapLine: A simple and effective method to remove power line artifacts. *NeuroImage, 207*, 116356.
+- Gao, R., van den Brink, R. L., Pfeffer, T., & Voytek, B. (2020). Neuronal timescales are functionally dynamic and shaped by cortical microarchitecture. *eLife, 9*, e61277.
 - Huang, H., Ojeda Valencia, G., Gregg, N. M., Osman, G. M., Montoya, M. N., Worrell, G. A., Miller, K. J., & Hermes, D. (2024). CARLA: Adjusted common average referencing for cortico-cortical evoked potential data. *Journal of Neuroscience Methods, 407*, 110153.
 - Klug, M., & Kloosterman, N. A. (2022). Zapline-plus: A Zapline extension for automatic and adaptive removal of frequency-specific noise artifacts in M/EEG. *Human Brain Mapping, 43*(9), 2743-2758.
+- Lendner, J. D., Helfrich, R. F., Mander, B. A., Romundstad, L., Lin, J. J., Walker, M. P., Larsson, P. G., & Knight, R. T. (2020). An electrophysiological marker of arousal level in humans. *eLife, 9*, e55092.
 - Li, G., Jiang, S., Paraskevopoulou, S. E., Wang, M., Xu, Y., Wu, Z., Chen, L., Zhang, D., & Schalk, G. (2018). Optimal referencing for stereo-electroencephalographic (SEEG) recordings. *NeuroImage, 183*, 327-335.
 - Michelmann, S., Treder, M. S., Griffiths, B., Kerrén, C., Roux, F., Wimber, M., Rollings, D., Sawlani, V., Chelvarajah, R., Gollwitzer, S., Kreiselmeyer, G., Hamer, H., Bowman, H., Staresina, B., & Hanslmayr, S. (2018). Data-driven re-referencing of intracranial EEG based on independent component analysis (ICA). *Journal of Neuroscience Methods, 307*, 125-137.
 - Miller, K. J., Müller, K.-R., & Hermes, D. (2021). Basis profile curve identification to understand electrical stimulation effects in human brain networks. *PLOS Computational Biology, 17*(9), e1008710.
 - Miller, K. J., Müller, K.-R., Ojeda Valencia, G., Huang, H., Gregg, N. M., Worrell, G. A., & Hermes, D. (2023). Canonical response parameterization: Quantifying the structure of responses to single-pulse intracranial electrical brain stimulation. *PLOS Computational Biology, 19*(5), e1011105.
+- Maris, E., & Oostenveld, R. (2007). Nonparametric statistical testing of EEG- and MEG-data. *Journal of Neuroscience Methods, 164*(1), 177-190.
 - Ojeda Valencia, G., Gregg, N. M., Huang, H., Lundstrom, B. N., Brinkmann, B. H., Pal Attia, T., Van Gompel, J. J., Bernstein, M. A., In, M.-H., Huston, J., III, Worrell, G. A., Miller, K. J., & Hermes, D. (2023). Signatures of electrical stimulation driven network interactions in the human limbic system. *Journal of Neuroscience, 43*(39), 6697-6711.
+- Sassenhagen, J., & Draschkow, D. (2019). Cluster-based permutation tests of MEG/EEG data do not establish significance of effect latency or location. *Psychophysiology, 56*(6), e13335.
 - Sauseng, P., Klimesch, W., Gruber, W. R., Hanslmayr, S., Freunberger, R., & Doppelmayr, M. (2007). Are event-related potential components generated by phase resetting of brain oscillations? A critical discussion. *Neuroscience, 146*(4), 1435-1444.
 - Stolk, A., Griffin, S., van der Meij, R., Dewar, C., Saez, I., Lin, J. J., Piantoni, G., Schoffelen, J.-M., Knight, R. T., & Oostenveld, R. (2018). Integrated analysis of anatomical and electrophysiological human intracranial data. *Nature Protocols, 13*(7), 1699-1723.
 - van Blooijs, D., Leijten, F. S. S., van Rijen, P. C., Meijer, H. G. E., & Huiskamp, G. J. M. (2018). Evoked directional network characteristics of epileptogenic tissue derived from single pulse electrical stimulation. *Human Brain Mapping, 39*(11), 4611-4622.
