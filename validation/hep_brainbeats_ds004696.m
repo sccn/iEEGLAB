@@ -11,13 +11,14 @@ function out = hep_brainbeats_ds004696(dataDir, sub, outDir, nShifts)
 % (MEF3 recording, channels.tsv, events.tsv, electrodes.tsv). Requires
 % BrainBeats with intracranial EEG support (bb_is_ieeg, 'hep_winsor').
 %
-% The stretch before the first stimulation pulse is imported (SEEG and ECG),
-% high-passed at 0.5 Hz, line noise fitted at 60 Hz, the contacts marked bad
-% removed (the ECG is set aside before), re-referenced to a bipolar montage,
-% the ECG put back and the data resampled to 512 Hz. BrainBeats then finds the
+% The stretch before the first stimulation pulse is imported (the ECG kept
+% aside by the import, in EEG.ieeglab.heart), high-passed at 0.5 Hz, line noise
+% fitted at 60 Hz, the contacts marked bad removed, re-referenced to a bipolar
+% montage and resampled to 512 Hz. BrainBeats puts the ECG back, finds the
 % R-peaks, epochs -300 to 600 ms, winsorizes each pair at 10 robust SD, and tests
 % the HEP against 1000 surrogate heartbeat trains, the HRSP and HRPC against 100,
-% with the maximum statistic over pairs, latencies (and frequencies).
+% with the maximum statistic over pairs, latencies (and frequencies), and runs
+% the phase-versus-power test (4-8 Hz, 100-300 ms; bb_phase_power).
 %
 % Checks of what the family-wise pairs show: their Destrieux labels, the HEP
 % before the R-peak, the correlation of their HEP with the ECG average, and the
@@ -38,24 +39,19 @@ f = fullfile(ieeg, sprintf('sub-%s_ses-ieeg01_task-ccep_run-01_ieeg.mefd', sub))
 ev = readtable(strrep(f, '_ieeg.mefd', '_events.tsv'), 'FileType','text', 'Delimiter','\t');
 t1 = min(ev.onset) - 1;
 
-% iEEGLAB: import, load, preprocess (ECG set aside), bipolar montage
-EEG = ieeglab_import(f, 'types', {'SEEG','ECG'}, 'time_range', [0 t1]);
+% iEEGLAB: import (the ECG kept aside), load, preprocess, bipolar montage
+EEG = ieeglab_import(f, 'time_range', [0 t1]);
 EEG = ieeglab_load(EEG, struct());
-isE = ismember(upper({EEG.chanlocs.type}), {'ECG','EKG'});
-ECG = pop_select(EEG, 'channel', find(isE));
-S = pop_select(EEG, 'nochannel', find(isE));
-S = ieeglab_preprocess(S, struct('apply_highpass',true, 'highpass',0.5, 'apply_notch',true, 'notch',60, ...
+S = ieeglab_preprocess(EEG, struct('apply_highpass',true, 'highpass',0.5, 'apply_notch',true, 'notch',60, ...
     'line_method','fit', 'remove_bad_channels',true, 'apply_epoch',false, 'apply_car',false, ...
     'apply_baseline',false, 'plot',false));
 B = ieeglab_apply_montage(S, ieeglab_montage(S, 'bipolar'), false);
-B.data(end+1,:) = ECG.data(1,:);
-B.chanlocs(end+1).labels = ECG.chanlocs(1).labels; B.chanlocs(end).type = 'ECG';
-B.nbchan = size(B.data,1); B = eeg_checkset(B);
 B = pop_resample(B, 512); fs = B.srate;
+ecgLabel = B.ieeglab.heart.labels{1};
 B.filename = ''; B.filepath = ''; B.setname = sprintf('ds004696_sub-%s_rest_bipolar', sub);
 
 % BrainBeats
-HEP = brainbeats_process(B, 'analysis','hep', 'heart_signal','ecg', 'heart_channels',{ECG.chanlocs(1).labels}, ...
+HEP = brainbeats_process(B, 'analysis','hep', 'heart_signal','ecg', 'heart_channels',{ecgLabel}, ...
     'clean_eeg',false, 'hep_surrogates',100, 'keep_heart',true, 'vis_cleaning',false, 'vis_outputs',false, ...
     'save',false, 'gong',false);
 bb = HEP.brainbeats; Sg = bb.surrogate; th = bb.hrsp.hep_times(:)';
@@ -106,6 +102,16 @@ end
 w = te >= 150 & te <= 450; [~, iT] = max(abs(ecg(w))); tw = te(w); out.ecg_t_ms = tw(iT);
 out.prestim_max_abs_z = max(abs(Sg.hep.z(:, th < 0)), [], 'all');
 
+% Phase reset or added evoked response (BrainBeats, bb_phase_power)
+PP = bb.phase_power;
+out.phase_power = struct('band', PP.band, 'window', PP.window, 'baseline', PP.baseline, 'locked', nnz(PP.locked), ...
+    'classes', {PP.class_names}, 'counts', PP.counts, 'r', PP.r_phase_power, 'p', PP.p_phase_power, ...
+    'reset_index_median', median(PP.reset_index(PP.locked), 'omitnan'), ...
+    'contacts', {PP.channels(PP.locked)}, 'contact_class', {PP.class(PP.locked)'}, ...
+    'reset_index', PP.reset_index(PP.locked)', 'total_change', PP.total_change(PP.locked)', ...
+    'evoked_change', PP.evoked_change(PP.locked)', 'induced_change', PP.induced_change(PP.locked)', ...
+    'ppc_z', PP.ppc_z(PP.locked)', 'report', {PP.report});
+
 % Without clipping: kurtosis of the pairs and the threshold of the maximum statistic
 X0 = double(B.data(1:end-1,:)); out.kurtosis_median = median(kurtosis(X0, 1, 2));
 [~, s0] = compute_hep_tf(X0, fs, beats, [-300 600], struct('tf', false, 'nSurr', 1000, 'nSurrHep', 1000, ...
@@ -140,3 +146,4 @@ out.fig = struct('sub', sub, 'labels', {lab}, 'region', {region}, 'hep_times', t
 if ~exist(outDir, 'dir'), mkdir(outDir); end
 fid = fopen(fullfile(outDir, sprintf('sub-%s_hep_fig.json', sub)), 'w'); fwrite(fid, jsonencode(out.fig)); fclose(fid);
 fid = fopen(fullfile(outDir, sprintf('sub-%s_hep_numbers.json', sub)), 'w'); fwrite(fid, jsonencode(rmfield(out, 'fig'))); fclose(fid);
+save(fullfile(outDir, sprintf('sub-%s_phase_power.mat', sub)), 'PP');   % bb_plot_phase_power(PP) draws its figure

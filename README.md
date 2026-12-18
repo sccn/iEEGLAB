@@ -14,7 +14,7 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 
 | Step | Menu (iEEGLAB >) | Function |
 |---|---|---|
-| Read a raw recording of a BIDS dataset (MEF3, BrainVision, EDF, .set): brain channels by default (ECG, EMG and other types on request, for example for BrainBeats), optionally only some stimulation sites, in single precision | Import raw recording | `pop_ieeglab_import`, `ieeglab_import` |
+| Read a raw recording of a BIDS dataset (MEF3, BrainVision, EDF, .set): brain channels by default, with the ECG and PPG kept aside for heart-brain analyses (EMG and other types on request), optionally only some stimulation sites, in single precision | Import raw recording | `pop_ieeglab_import`, `ieeglab_import` |
 | Or import a whole BIDS dataset with EEGLAB (every channel, double precision: fine for short recordings) | File > Import data > From BIDS folder structure | `pop_importbids` (EEG-BIDS) |
 | Or FieldTrip epochs (`ft_preprocessing` output) with their electrode positions | Import FieldTrip epochs (.mat) | `ieeglab_import_fieldtrip` |
 | Electrode coordinates, events and clinician channel labels from the BIDS files | Load electrode coordinates and events | `ieeglab_load` |
@@ -29,7 +29,7 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 | Basis profile curves (CCEP): the few response shapes that the stimulation sites evoke at one channel, and which sites evoke each | Basis profile curves of one channel (CCEP) | `pop_ieeglab_bpc`, `ieeglab_bpc`, `ieeglab_plot_bpc` |
 | Phase consistency across trials (ITPC, pairwise phase consistency) and whether power rises with it (if not, a phase reset or a response too weak for its power to show) | Phase consistency across trials (ITPC) | `pop_ieeglab_phase`, `ieeglab_phase`, `ieeglab_plot_phase` |
 | Conditions of a task compared at every contact (evoked responses, band power, time-frequency power), as ERPs on the scalp: a permutation test over trials, clusters over time, false discovery rate over contacts | Compare conditions | `pop_ieeglab_contrast`, `ieeglab_contrast`, `ieeglab_plot_contrast` |
-| Heartbeat-evoked responses (HEP, HRSP, HRPC) of every contact against surrogate heartbeats, with the BrainBeats plugin (the ECG imported with the contacts) | Tools > BrainBeats | `brainbeats_process` (BrainBeats) |
+| Heartbeat-evoked responses (HEP, HRSP, HRPC) of every contact against surrogate heartbeats, and whether they are a phase reset or an added wave, with the BrainBeats plugin (the ECG kept aside by the import) | Tools > BrainBeats | `brainbeats_process` (BrainBeats) |
 | One site-contact pair (CRP), the connectivity matrix, values on the brain (grids painted on the cortex, depth contacts as clouds, as FieldTrip) | Plot CRP of one site and contact; Plot connectivity matrix; Plot electrode values on brain | `ieeglab_plot_crp`, `ieeglab_plot_ccep_matrix`, `ieeglab_topoplot` |
 | Export (TSV, JSON, MAT) | Export results | `ieeglab_export` |
 
@@ -317,18 +317,21 @@ iEEGLAB datasets go on to other EEGLAB plugins. [BrainBeats](https://github.com/
 contact, the heartbeat-evoked potential (HEP), the power locked to the
 heartbeats with the HEP subtracted (HRSP) and the phase consistency across
 heartbeats (HRPC), each against surrogate heartbeats, family-wise over contacts
-and latencies. Import the ECG with the contacts (`'types', {'SEEG','ECG'}`), set
-it aside while the contacts are preprocessed and re-referenced, put it back, and
-run BrainBeats without its scalp-EEG cleaning; the
+and latencies, and tests whether the heartbeat-locked activity is a phase reset
+of ongoing activity or an added wave (Park et al., 2018). The import keeps the
+ECG and PPG channels aside (`EEG.ieeglab.heart`), out of the preprocessing and
+montages, and BrainBeats puts them back (`ieeglab_add_heart` does it for other
+plugins). Run BrainBeats without its scalp-EEG cleaning; the
 [tutorial](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)
 gives every step. A heartbeat-locked response at a contact may still be the QRS
 complex (near 0 ms, following the ECG) or arterial pulsation (local, starting
 before the R-peak): the tutorial shows how to check.
 
 ```matlab
-HEP = brainbeats_process(EEG, 'analysis', 'hep', 'heart_signal', 'ecg', 'heart_channels', {'ECG'}, ...
+HEP = brainbeats_process(EEG, 'analysis', 'hep', 'heart_signal', 'ecg', 'heart_channels', EEG.ieeglab.heart.labels(1), ...
     'clean_eeg', false, 'hep_surrogates', 100);
 HEP.brainbeats.surrogate.hep.p_tmax                           % contacts x latencies, family-wise p
+HEP.brainbeats.phase_power.class                              % phase reset, additive evoked, mixed, unclear
 ```
 
 ## Entropy and aperiodic activity with ASCENT
@@ -384,7 +387,7 @@ the path: `addpath(fullfile(fileparts(which('eegplugin_ieeglab')), 'validation')
 | `validate_contrast_ds004194`, `simulate_contrast_null` | FieldTrip's cluster statistics (`ft_timelockstatistics`, `ft_freqstatistics`, `indepsamplesT`) on the same trials: t within 3e-14, all 3,311 clusters with the same points and mass; from the raw files with FieldTrip's own pipeline, r = 0.98 to 0.999. Without any difference (1/f noise, 12 to 400 trials per condition, unequal variances): 4.1% to 5.8% of contacts significant at 0.05 | ds004194 sub-p12 (faces against buildings and against the other categories), and simulated data |
 | `compare_brands_ds004194` | The category-selective contacts published by Brands et al. (2024), each category tested against the other five: iEEGLAB finds 10 of their 36 contacts (d′ ≥ 0.5) and 5 of their 8 (d′ ≥ 1) selective for the same category, more with more trials (7 of 17 at 72 trials per category, 0 of 11 at 24); their selectivity is measured on the averaged response, not over trials ([Condition contrasts](https://github.com/sccn/iEEGLAB/wiki/7-Condition-contrasts-ds004194)) | ds004194 sub-p11 to sub-p14 and the authors' derivatives |
 | `adaptation_brands_ds004194` | Adaptation to a repeated image (Brands et al., 2024), with the trend test over conditions: the response to the second image grows with the gap at 20 of 25 responsive contacts of sub-p14 and 6 of 60 elsewhere; none passes on the same test where nothing depends on the gap; recovery grows with the gap in V1 to V3, VOTC and LOTC, as published; the published differences between areas are differences between participants here ([Condition contrasts](https://github.com/sccn/iEEGLAB/wiki/7-Condition-contrasts-ds004194)) | ds004194 sub-p11 to sub-p14 and the authors' derivatives |
-| `hep_brainbeats_ds004696` | Heartbeat-evoked responses with BrainBeats on the resting stretch: the family-wise pairs, their regions, the HEP before the R-peak, the correlation with the ECG, phase consistency with and without the HEP, the threshold without clipping, and time-shifted heartbeat trains for the false-positive rate (none of 200 with a family-wise point) ([Heartbeat-evoked responses](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)) | ds004696 sub-07 and sub-01 |
+| `hep_brainbeats_ds004696` | Heartbeat-evoked responses with BrainBeats on the resting stretch: the family-wise pairs, their regions, the HEP before the R-peak, the correlation with the ECG, phase consistency with and without the HEP, phase reset or added wave, the threshold without clipping, and time-shifted heartbeat trains for the false-positive rate (none of 200 with a family-wise point) ([Heartbeat-evoked responses](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)) | ds004696 sub-07 and sub-01 |
 | `ascent_ds003848` | Sleep stages with ASCENT: 10 NREM and 10 REM epochs of 30 s per participant, common average. Fuzzy entropy higher and the knee-fit exponent flatter in REM at most contacts; on the median over contacts, every REM epoch apart from every NREM epoch in both participants; the 30 to 45 Hz exponent in one participant only. Each stage is one stretch of the night, so stage and time of night are not separated | ds003848 RESP0521 and RESP0699 (overnight ECoG) |
 | `validate_carla_huang_ds004977` | The CARLA authors' code (Huang et al., 2024), on the site of their Figure 5 | ds004977 sub-1 run-02, site RMO8-RMO9 |
 | `compare_references_ds004696`, `matched_pipeline_ds004696`, `split_half_effects_ds004696` | The published CRP of ds004696 sub-02 (Ojeda Valencia et al., 2023), with each re-referencing scheme and with the paper's own settings ([Re-referencing compared](https://github.com/sccn/iEEGLAB/wiki/4-Re-referencing-compared)) | ds004696 sub-02 |
@@ -425,6 +428,7 @@ the CCEP methodology comes from Dora Hermes and the Multimodal Neuroimaging Lab
 - Miller, K. J., Müller, K.-R., Ojeda Valencia, G., Huang, H., Gregg, N. M., Worrell, G. A., & Hermes, D. (2023). Canonical response parameterization: Quantifying the structure of responses to single-pulse intracranial electrical brain stimulation. *PLOS Computational Biology, 19*(5), e1011105.
 - Maris, E., & Oostenveld, R. (2007). Nonparametric statistical testing of EEG- and MEG-data. *Journal of Neuroscience Methods, 164*(1), 177-190.
 - Ojeda Valencia, G., Gregg, N. M., Huang, H., Lundstrom, B. N., Brinkmann, B. H., Pal Attia, T., Van Gompel, J. J., Bernstein, M. A., In, M.-H., Huston, J., III, Worrell, G. A., Miller, K. J., & Hermes, D. (2023). Signatures of electrical stimulation driven network interactions in the human limbic system. *Journal of Neuroscience, 43*(39), 6697-6711.
+- Park, H.-D., Bernasconi, F., Salomon, R., Tallon-Baudry, C., Spinelli, L., Seeck, M., Schaller, K., & Blanke, O. (2018). Neural sources and underlying mechanisms of neural responses to heartbeats, and their role in bodily self-consciousness: An intracranial EEG study. *Cerebral Cortex, 28*(7), 2351-2364. https://doi.org/10.1093/cercor/bhx136
 - Sassenhagen, J., & Draschkow, D. (2019). Cluster-based permutation tests of MEG/EEG data do not establish significance of effect latency or location. *Psychophysiology, 56*(6), e13335.
 - Sauseng, P., Klimesch, W., Gruber, W. R., Hanslmayr, S., Freunberger, R., & Doppelmayr, M. (2007). Are event-related potential components generated by phase resetting of brain oscillations? A critical discussion. *Neuroscience, 146*(4), 1435-1444.
 - Stolk, A., Griffin, S., van der Meij, R., Dewar, C., Saez, I., Lin, J. J., Piantoni, G., Schoffelen, J.-M., Knight, R. T., & Oostenveld, R. (2018). Integrated analysis of anatomical and electrophysiological human intracranial data. *Nature Protocols, 13*(7), 1699-1723.

@@ -4,6 +4,14 @@
 
 ### Added
 
+- **Heart channels kept for heart-brain analyses** (`ieeglab_import`
+  `'heart'`, default on; `ieeglab_add_heart`): the ECG, EKG and PPG channels of
+  a recording are read with the contacts and kept aside, unfiltered at the
+  recording's rate, in `EEG.ieeglab.heart`, so that no step (bad channels,
+  filters, common average, montages, statistics) treats them as contacts.
+  BrainBeats puts them back by itself; `ieeglab_add_heart` does it for other
+  plugins, resampled to the dataset's rate. The ECG no longer has to be set
+  aside by script before the preprocessing and put back after the montage.
 - **Entropy and aperiodic activity with ASCENT** (`ieeglab_ascent`,
   menu *Entropy and aperiodic activity (ASCENT)*): fuzzy or sample entropy,
   Higuchi or box-counting fractal dimension, or the aperiodic fit of each

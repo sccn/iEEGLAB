@@ -143,6 +143,28 @@ local_write(fullfile(d, 'sub-01_task-rest_channels.tsv'), ...
 tc.verifyEqual({I.chanlocs.labels}, {'G1', 'G2', 'G3', 'G4'});
 tc.verifyEqual(I.pnts, n);
 tc.verifyEqual(double(I.data), X([1 2 4 5], :), 'AbsTol', 0.05 * max(abs(X(:))) / 100);   % EDF stores 16 bits
+% the ECG channel is kept aside, not as a channel, and put back on request
+tc.verifyEqual(I.ieeglab.heart.labels, {'EKG1'});
+tc.verifyEqual(I.ieeglab.heart.types, {'ECG'});
+tc.verifyEqual(double(I.ieeglab.heart.data), X(3, :), 'AbsTol', 0.05 * max(abs(X(:))) / 100);
+A = ieeglab_add_heart(I, false);
+tc.verifyEqual({A.chanlocs.labels}, {'G1', 'G2', 'G3', 'G4', 'EKG1'});
+tc.verifyEqual(A.chanlocs(5).type, 'ECG');
+tc.verifyEqual(double(A.data(5, :)), X(3, :), 'AbsTol', 0.05 * max(abs(X(:))) / 100);
+tc.verifyFalse(isfield(A.ieeglab, 'heart'));
+% after downsampling: resampled to the new rate, same time course
+[~, R] = evalc('pop_resample(I, 128)');
+R = ieeglab_add_heart(R, false);
+tc.verifyEqual(R.nbchan, 5);
+tc.verifyEqual(size(R.data, 2), R.pnts);
+[~, x2] = evalc('pop_resample(setfield(setfield(setfield(I, ''data'', single(X(3, :))), ''nbchan'', 1), ''chanlocs'', struct(''labels'', ''x'')), 128)');
+tc.verifyGreaterThan(corr(double(R.data(5, :))', double(x2.data)'), 0.99);
+% cut or epoched data: refused
+C = I; C.data = C.data(:, 1:end-fs); C.pnts = size(C.data, 2);
+tc.verifyError(@() ieeglab_add_heart(C, false), 'ieeglab_add_heart:length');
+% 'heart', false: nothing kept aside
+[~, J] = evalc('ieeglab_import(f, ''heart'', false)');
+tc.verifyFalse(isfield(J, 'ieeglab') && isfield(J.ieeglab, 'heart'));
 end
 
 function test_mef3_round_trip(tc)
@@ -175,6 +197,7 @@ tc.verifyEqual(double(E.data), data([4 2 1], :), 'AbsTol', 1e-3);
 tc.verifyEqual(E.etc.ieeglab_import.first_sample, 18 * fs);
 tc.verifyEqual(E.pnts, 9 * fs);
 tc.verifyEqual(double(E.data), data([4 2 1], 18 * fs + (1:9 * fs)), 'AbsTol', 1e-3);
+tc.verifyEqual(double(E.ieeglab.heart.data), data(3, 18 * fs + (1:9 * fs)), 'AbsTol', 1e-3);   % ECG over the same window
 [~, L] = evalc('ieeglab_load(E, struct(''event_field'', ''electrical_stimulation_site''))');
 tc.verifyEqual([L.event.latency], [2 7] * fs + 1);
 tc.verifyEqual([L.chanlocs.X], [1 2 3]);

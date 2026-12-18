@@ -17,6 +17,12 @@ function [EEG, com] = ieeglab_import(file, varargin)
 %                 brain channels, without scalp EEG, ECG, EMG or trigger
 %                 channels. 'all' reads every channel.
 %   'channels'    channel labels to read; overrides 'types'.
+%   'heart'       also read the heart channels of the recording (types ECG,
+%                 EKG and PPG in channels.tsv) that 'types' or 'channels' leave
+%                 out, and keep them beside the contacts, in EEG.ieeglab.heart
+%                 (labels, types, data, srate), not as channels: no iEEGLAB step
+%                 treats them as contacts, and BrainBeats puts them back for its
+%                 heartbeat analyses (or ieeglab_add_heart). Default true.
 %   'sites'       stimulation sites (electrical_stimulation_site of events.tsv):
 %                 only the stretch from the first to the last pulse at these
 %                 sites is read, with 'pad' seconds around it. A site is a
@@ -56,6 +62,7 @@ function [EEG, com] = ieeglab_import(file, varargin)
 p = inputParser;
 p.addParameter('types', {'SEEG','ECOG','DBS'});
 p.addParameter('channels', {});
+p.addParameter('heart', true);
 p.addParameter('sites', {});
 p.addParameter('time_range', []);
 p.addParameter('pad', [3 3]);
@@ -168,6 +175,14 @@ else
     end
 end
 
+% Heart channels kept aside (EEG.ieeglab.heart): read after the channels kept
+heartIdx = [];
+if o.heart && ~all(cellfun(@isempty, types))
+    heartIdx = setdiff(find(ismember(types, {'ECG','EKG','PPG'})), keep, 'stable');
+end
+nMain = numel(keep);
+keep = [keep(:)' heartIdx(:)'];
+
 % ---------- time to read: samples s0 (0-based, first read) to s1 (one past the last) ----------
 s0 = 0; s1 = pnts;
 if ~isempty(o.time_range)
@@ -277,6 +292,14 @@ end
 % ---------- dataset ----------
 EEG = eeg_emptyset;
 EEG.setname = regexprep(name, '_ieeg$', '');
+heart = [];
+if ~isempty(heartIdx)
+    hk = keep(nMain+1:end);
+    heart = struct('labels', {labels(hk)}, 'types', {types(hk)}, 'data', data(nMain+1:end, :), ...
+        'srate', srate, 'pnts', n);
+    data = data(1:nMain, :);
+    keep = keep(1:nMain);
+end
 EEG.data    = data; clear data
 EEG.srate   = srate;
 EEG.nbchan  = numel(keep);
@@ -284,6 +307,13 @@ EEG.pnts    = n;
 EEG.trials  = 1;
 EEG.xmin    = 0;
 EEG.chanlocs = struct('labels', labels(keep), 'type', types(keep));
+if ~isempty(heart)
+    EEG.ieeglab.heart = heart;
+    if o.verbose
+        fprintf(['[import] Heart channel(s) %s kept aside (EEG.ieeglab.heart), not as channels: BrainBeats ' ...
+                 'uses them, or ieeglab_add_heart(EEG) puts them back.\n'], strjoin(heart.labels, ', '));
+    end
+end
 tok = regexp(name, '^(sub-[A-Za-z0-9]+)', 'tokens', 'once');
 if ~isempty(tok), EEG.subject = tok{1}; end
 if isempty(evTsv) && ~isempty(event), EEG.event = event; end   % markers of the file, when no events.tsv
@@ -297,6 +327,7 @@ if o.verbose
 end
 
 args = {};
+if ~o.heart, args = [args {'heart', false}]; end
 if ~isempty(o.channels), args = [args {'channels', cellstr(string(o.channels))}];
 elseif ~isequal(upper(cellstr(string(o.types))), {'SEEG','ECOG','DBS'}), args = [args {'types', o.types}]; end
 if ~isempty(o.time_range), args = [args {'time_range', o.time_range}];
