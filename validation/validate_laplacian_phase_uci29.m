@@ -7,7 +7,7 @@ function out = validate_laplacian_phase_uci29(dataDir)
 % Usage:
 %   out = validate_laplacian_phase_uci29('C:\data\SubjectUCI29')
 %
-% dataDir holds SubjectUCI29_data.mat and SubjectUCI29_elec_acpc_f.mat, from
+% dataDir holds SubjectUCI29_data.mat and SubjectUCI29_elec_acpc_fr.mat, from
 % download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/.
 %
 % Laplacian. FieldTrip's montage 'laplace' (ft_prepare_montage) takes the
@@ -32,7 +32,7 @@ function out = validate_laplacian_phase_uci29(dataDir)
 % Cedric Cannard, iEEGLAB, 2026
 
 f = @(n) fullfile(dataDir, ['SubjectUCI29_' n '.mat']);
-EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_f'), 'types', {'LPG*', 'ECOG'; 'LTG*', 'ECOG'; '*', 'SEEG'});
+EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_fr'), 'types', {'LPG*', 'ECOG'; 'LTG*', 'ECOG'; '*', 'SEEG'});
 D = pop_select(EEG, 'channel', find(~startsWith({EEG.chanlocs.labels}, {'LPG', 'LTG'})));
 
 % ---------------- Laplacian ----------------

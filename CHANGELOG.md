@@ -133,6 +133,11 @@
 
 ### Fixed
 
+- `validate_fieldtrip_uci29`, `validate_icaref_michelmann` and
+  `validate_laplacian_phase_uci29` read the contact positions the tutorial
+  lists, `SubjectUCI29_elec_acpc_fr.mat`, instead of `_f`, which it does not
+  (#13). Only grid positions differ between the two files; the results do not
+  change.
 - EDF and BDF import (`ieeglab_import`) failed when only some channels were
   asked for: EEGLAB's EDF reader can ignore the channel list and
   return every signal, and on a subset it can take the last channel for a

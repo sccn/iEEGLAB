@@ -7,7 +7,7 @@ function out = validate_icaref_michelmann(dataDir)
 % Usage:
 %   out = validate_icaref_michelmann('C:\data\SubjectUCI29')
 %
-% dataDir holds SubjectUCI29_data.mat and SubjectUCI29_elec_acpc_f.mat
+% dataDir holds SubjectUCI29_data.mat and SubjectUCI29_elec_acpc_fr.mat
 % (download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/). The
 % authors' repository (github.com/smichelmann/ICA-rereferencing) has the
 % script but no data; their method was shown on depth electrodes, so the 56
@@ -53,7 +53,7 @@ function out = validate_icaref_michelmann(dataDir)
 
 t0 = tic;
 f = @(n) fullfile(dataDir, ['SubjectUCI29_' n '.mat']);
-EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_f'), 'types', {'*', 'SEEG'}, 'verbose', false);
+EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_fr'), 'types', {'*', 'SEEG'}, 'verbose', false);
 depth = ~startsWith({EEG.chanlocs.labels}, {'LPG', 'LTG'});
 D = pop_select(EEG, 'channel', find(depth));
 X = reshape(double(D.data), D.nbchan, []);

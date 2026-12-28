@@ -10,7 +10,7 @@ function out = validate_fieldtrip_uci29(dataDir)
 %
 % dataDir holds, from download.fieldtriptoolbox.org/tutorial/human_ecog/SubjectUCI29/:
 %   SubjectUCI29_data.mat         the epochs (26 trials, 152 contacts, 5000 Hz)
-%   SubjectUCI29_elec_acpc_f.mat  contact positions (ACPC, mm)
+%   SubjectUCI29_elec_acpc_fr.mat contact positions (ACPC, mm)
 %   SubjectUCI29_freq.mat         FieldTrip's result of the tutorial (ft_freqanalysis)
 %
 % The tutorial (fieldtriptoolbox.org/tutorial/intracranial/human_ecog): common
@@ -30,7 +30,7 @@ function out = validate_fieldtrip_uci29(dataDir)
 t0 = tic;
 f = @(n) fullfile(dataDir, ['SubjectUCI29_' n '.mat']);
 types = {'LPG*', 'ECOG'; 'LTG*', 'ECOG'; '*', 'SEEG'};
-EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_f'), 'types', types);
+EEG = ieeglab_import_fieldtrip(f('data'), 'elec', f('elec_acpc_fr'), 'types', types);
 ft = load(f('freq')); ft = ft.freq;
 
 % ---------------- re-referencing, as the tutorial ----------------
