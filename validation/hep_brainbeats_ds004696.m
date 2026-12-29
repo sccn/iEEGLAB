@@ -55,7 +55,8 @@ HEP = brainbeats_process(B, 'analysis','hep', 'heart_signal','ecg', 'heart_chann
     'clean_eeg',false, 'hep_surrogates',100, 'keep_heart',true, 'vis_cleaning',false, 'vis_outputs',false, ...
     'save',false, 'gong',false);
 bb = HEP.brainbeats; Sg = bb.surrogate; th = bb.hrsp.hep_times(:)';
-lab = {HEP.chanlocs(1:end-1).labels};
+lab = {HEP.chanlocs(1:end-1).labels};   % HEP ends with the ECG ('keep_heart'); B holds the pairs only
+assert(isequal(lab, {B.chanlocs.labels}), 'The pairs of BrainBeats are not those of the montage.');
 sig = Sg.hep.p_tmax < .05;
 
 % Regions of the pairs (Destrieux labels of both contacts)
@@ -69,7 +70,7 @@ for k = 1:numel(lab)
 end
 
 % Single heartbeats (winsorized as BrainBeats does) for the checks
-X = double(B.data(1:end-1,:));
+X = double(B.data);
 med = median(X, 2); sd = 1.4826 * median(abs(X - med), 2);
 X = min(max(X, med - 10*sd), med + 10*sd);
 beats = bb.hrsp.beats(:);
@@ -113,7 +114,7 @@ out.phase_power = struct('band', PP.band, 'window', PP.window, 'baseline', PP.ba
     'ppc_z', PP.ppc_z(PP.locked)', 'report', {PP.report});
 
 % Without clipping: kurtosis of the pairs and the threshold of the maximum statistic
-X0 = double(B.data(1:end-1,:)); out.kurtosis_median = median(kurtosis(X0, 1, 2));
+X0 = double(B.data); out.kurtosis_median = median(kurtosis(X0, 1, 2));
 [~, s0] = compute_hep_tf(X0, fs, beats, [-300 600], struct('tf', false, 'nSurr', 1000, 'nSurrHep', 1000, ...
     'hep_times', HEP.times, 'allBeats', beats));
 out.threshold_unclipped = s0.hep.tmax_thresh; out.points_unclipped = nnz(s0.hep.p_tmax < .05); clear X0 s0
