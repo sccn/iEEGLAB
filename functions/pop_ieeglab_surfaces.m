@@ -60,6 +60,7 @@ if isempty(files) && isempty(brain)
     if isempty(files) && isempty(brain), return; end   % closed: dataset unchanged
 end
 
+[~, EEG] = ieeglab_recording(EEG);          % kept while the file is known: a new dataset loses it
 if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
 if ~isfield(EEG.ieeglab, 'opt') || ~isstruct(EEG.ieeglab.opt), EEG.ieeglab.opt = struct(); end
 o = rmfield(EEG.ieeglab.opt, intersect(fieldnames(EEG.ieeglab.opt), {'surf_files', 'brain'}));
@@ -74,7 +75,8 @@ switch brain
         [~, bi] = ieeglab_brain_surfaces(EEG, 'check_fit', false);
         fprintf('[surfaces] No choice: %s\n', bi.message);
     otherwise
-        files = local_resolve_paths(files, EEG.filepath);
+        R = ieeglab_recording(EEG);
+        files = local_resolve_paths(files, R.folders);
         if isempty(files)
             error('pop_ieeglab_surfaces:notFound', 'None of the surface files was found (see the warnings above).');
         end
@@ -141,25 +143,16 @@ switch choice
 end
 end
 
-function s = local_subject(EEG)
-s = '';
-if isfield(EEG,'subject') && ~isempty(EEG.subject), s = char(string(EEG.subject)); end
-if isempty(s), s = char(EEG.filename); end   % BIDS file name: sub-<label>_...
-tok = regexp(s, '^sub-([A-Za-z0-9]+)', 'tokens', 'once');
-if ~isempty(tok), s = tok{1}; end
-end
-
 function d = local_start_dir(EEG, prev)
 % Where the file picker opens: last folder used, else the subject's
 % derivatives/freesurfer folder of the BIDS dataset, else the dataset folder
 d = '';
 if ~isempty(prev), d = fileparts(prev{1}); end
-p = EEG.filepath;
-if isempty(p) && isfield(EEG,'BIDS') && isstruct(EEG.BIDS) && isfield(EEG.BIDS,'sourcefile') && ~isempty(EEG.BIDS.sourcefile)
-    p = fileparts(char(EEG.BIDS.sourcefile));     % dataset read from a raw BIDS file, not saved yet
-end
+R = ieeglab_recording(EEG);
+p = '';
+if ~isempty(R.folders), p = R.folders{1}; end
 home = p;
-sub = ['sub-' local_subject(EEG)];
+sub = ['sub-' R.subject];
 for up = 1:6
     if ~isempty(d) || isempty(p), break; end
     for cand = {fullfile(p, 'derivatives', 'freesurfer', sub), fullfile(p, 'freesurfer', sub)}
@@ -173,8 +166,8 @@ if isempty(d) || ~isfolder(d), d = home; end
 if isempty(d) || ~isfolder(d), d = pwd; end
 end
 
-function out = local_resolve_paths(sf, filepath)
-% Bare file names or full paths, resolved against the dataset folder
+function out = local_resolve_paths(sf, folders)
+% Bare file names or full paths, looked for in the folders of the recording
 out = {};
 for k = 1:numel(sf)
     p = char(sf{k});
@@ -183,12 +176,13 @@ for k = 1:numel(sf)
         continue
     end
     [~, nm, ext] = fileparts(p);
-    cand = fullfile(filepath, [nm ext]);
-    if exist(cand, 'file') == 2
-        out{end+1} = cand; %#ok<AGROW>
+    cand = fullfile(folders, [nm ext]);
+    cand = cand(cellfun(@(f) exist(f, 'file') == 2, cand));
+    if ~isempty(cand)
+        out{end+1} = cand{1}; %#ok<AGROW>
     else
         warning('pop_ieeglab_surfaces:surfaceNotFound', ...
-            'Surface file not found as "%s" nor in the dataset folder as "%s".', p, cand);
+            'Surface file not found as "%s" nor next to the recording.', p);
     end
 end
 end

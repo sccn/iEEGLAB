@@ -130,6 +130,19 @@ EEG = pop_ieeglab_surfaces(EEG, 'surf_files', ieeglab_brain_surfaces(EEG));
 EEG = ieeglab_vis_elec(EEG);
 ```
 
+**When a dataset shares the T1 MRI but no surfaces**, **iEEGLAB > Build brain surfaces from the T1 MRI (FreeSurfer)**
+makes them. FreeSurfer has to be installed with its free license
+([Installation](https://github.com/sccn/iEEGLAB#installation)). It takes several hours and goes on by itself: MATLAB can
+be closed. When `ieeglab_freesurfer.log`, in the folder of the surfaces, ends with DONE, *Choose brain surfaces* finds
+them. Give the T1 whose space the electrode coordinates are in (`coordsystem.json`, *IntendedFor*). Not needed for
+this dataset, which shares its surfaces.
+
+![Build brain surfaces](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/freesurfer_dialog.png)
+
+```matlab
+ieeglab_freesurfer('sub-01_T1w.nii.gz', fullfile('my_dataset', 'derivatives', 'freesurfer', 'sub-01'));
+```
+
 ### 4. Preprocess
 
 **iEEGLAB > Preprocess iEEG data**: tick *Reject outlier trials*, keep the rest: artifact blanking, line noise at 60,
@@ -365,7 +378,7 @@ is formed; the distance check applies to grids and strips).
 > - *Tutorial extract:* The 14 contacts become 13 channels, RA1-RA2 to RA13-RA14.
 > - *Full recording:* The 198 contacts become 178 channels, from the 197 that have a neighbour (ROP4 has none: ROP3
 >   and ROP5 are bad). Most leads hold groups of contacts 3.3 to 4.2 mm apart with gaps of 7 to 14 mm between groups;
->   21 channels span such a gap (e.g. LB5-LB6, RB5-RB6).
+>   23 channels span such a gap (e.g. LB5-LB6, RB5-RB6).
 
 ```matlab
 EEG = pop_ieeglab_reref(EEG, 'method', 'bipolar');

@@ -31,7 +31,9 @@ if nargin < 1 || isempty(file)
     file = uigetdir(pwd, 'SELECT THE DATASET FOLDER (e.g. ds004696) OR A PARTICIPANT FOLDER (sub-02)');
     if isequal(file, 0), return; end
 end
-file = regexprep(char(file), '[\\/]+$', '');
+file = char(file);
+if isfolder(file) || isfile(file), file = ieeglab_abspath(file); end   % dir() lists full paths
+file = regexprep(file, '(?<=[^:\\/])[\\/]+$', '');                       % not the root of a drive
 
 % ---------- 2. which recording ----------
 [~, ~, ext] = fileparts(file);
@@ -45,7 +47,10 @@ if isfolder(file) && ~strcmpi(ext, '.mefd')
     end
     k = 1;
     if numel(rec) > 1
-        shown = cellfun(@(r) r(numel(file) + 2:end), rec, 'UniformOutput', false);
+        root = [regexprep(file, '[\\/]+$', '') filesep];
+        shown = rec;                                       % below the chosen folder, else the full path
+        below = startsWith(rec, root, 'IgnoreCase', ispc);
+        shown(below) = cellfun(@(r) r(numel(root) + 1:end), rec(below), 'UniformOutput', false);
         [k, ok] = listdlg('ListString', shown, 'SelectionMode', 'single', 'Name', 'iEEGLAB: import raw recording', ...
             'PromptString', sprintf('%d recordings found. Which one?', numel(rec)), 'ListSize', [620 300]);
         if ~ok || isempty(k), return; end

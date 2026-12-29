@@ -224,7 +224,12 @@ if ischar(surfFiles) || isstring(surfFiles), surfFiles = cellstr(surfFiles); end
 meshes = {};
 for k = 1:numel(surfFiles)
     fk = char(surfFiles{k});
-    if exist(fk,'file') ~= 2 && isfield(EEG,'filepath'), fk = fullfile(EEG.filepath, fk); end
+    if exist(fk,'file') ~= 2                      % a bare name: next to the recording
+        R = ieeglab_recording(EEG);
+        cand = fullfile(R.folders, fk);
+        cand = cand(cellfun(@(f) exist(f,'file') == 2, cand));
+        if ~isempty(cand), fk = cand{1}; end
+    end
     if exist(fk,'file') == 2
         try
             meshes{end+1} = ieeglab_read_gifti(fk); %#ok<AGROW>

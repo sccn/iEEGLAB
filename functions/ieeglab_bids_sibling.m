@@ -24,7 +24,8 @@ function p = ieeglab_bids_sibling(EEG, suffix)
 
 p = '';
 % Where to look, in order: next to the dataset file; next to the raw BIDS file it
-% was imported from, when EEGLAB's BIDS import recorded it (EEG.BIDS.sourcefile);
+% was imported from (EEG.BIDS.sourcefile), or the file it was opened from before
+% EEGLAB kept it as a new dataset (see ieeglab_recording);
 % and, for datasets saved by that import in its default output folder
 % <root>/derivatives/<pipeline>/sub-..., the matching folder of the raw dataset.
 % Without the last two, nothing is found after File > Import data > BIDS, since
@@ -35,9 +36,13 @@ if isfield(EEG,'filepath') && ~isempty(EEG.filepath)
     if isfield(EEG,'filename'), fname = char(EEG.filename); end
     places(end+1,:) = {char(EEG.filepath), fname};
 end
-if isfield(EEG,'BIDS') && isstruct(EEG.BIDS) && isfield(EEG.BIDS,'sourcefile') && ~isempty(EEG.BIDS.sourcefile)
-    [sd, sn, se] = fileparts(char(EEG.BIDS.sourcefile));
-    places(end+1,:) = {sd, [sn se]};
+R = ieeglab_recording(EEG);
+% a merge of several recordings is not described by the events and channels of the first
+if ~isempty(R.file) && ~(R.merged && any(strcmp(suffix, {'events','channels'})))
+    [sd, sn, se] = fileparts(R.file);
+    if isempty(places) || ~strcmp(fullfile(sd, [sn se]), fullfile(places{1,1}, places{1,2}))
+        places(end+1,:) = {sd, [sn se]};
+    end
 end
 if ~isempty(places)
     tok = regexp(places{1,1}, '^(.*)[\\/]derivatives[\\/][^\\/]+[\\/](sub-[^\\/]+.*)$', 'tokens', 'once');

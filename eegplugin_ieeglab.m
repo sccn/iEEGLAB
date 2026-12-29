@@ -41,11 +41,14 @@ addpath(fullfile(plugin_path, 'functions'));
 cb_import     = [try_strings.no_check '[EEGTMP_, LASTCOM] = pop_ieeglab_import; if ~isempty(LASTCOM), EEG = EEGTMP_; end; clear EEGTMP_;' catch_strings.new_and_hist];
 cb_import_ft  = [try_strings.no_check '[EEGTMP_, LASTCOM] = ieeglab_import_fieldtrip; if ~isempty(LASTCOM), EEG = EEGTMP_; end; clear EEGTMP_;' catch_strings.new_and_hist];
 cb_load       = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_load(EEG);'           catch_strings.new_and_hist];
-cb_vis_elec   = [try_strings.no_check 'EEG = ieeglab_vis_elec(EEG); LASTCOM = ''EEG = ieeglab_vis_elec(EEG);'';' catch_strings.new_and_hist];
+% Entries that only draw leave the dataset alone. eeglab_new decides from the text of
+% LASTCOM: 'EEG = ...' would open "Dataset info" and add a dataset.
+cb_vis_elec   = [try_strings.no_check '[~] = ieeglab_vis_elec(EEG); LASTCOM = ''ieeglab_vis_elec(EEG);'';' catch_strings.add_to_hist];
 cb_surfaces   = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_surfaces(EEG);'    catch_strings.new_and_hist];
+cb_freesurfer = [try_strings.no_check 'LASTCOM = pop_ieeglab_freesurfer(EEG);'       catch_strings.add_to_hist];
 cb_preprocess = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_preprocess(EEG);'     catch_strings.new_and_hist];
 cb_reref      = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_reref(EEG);'      catch_strings.new_and_hist];
-cb_spectral   = [try_strings.no_check '[~, LASTCOM] = pop_ieeglab_spectral(EEG);'    catch_strings.add_to_hist];   % figures only: the dataset is unchanged
+cb_spectral   = [try_strings.no_check '[~, LASTCOM] = pop_ieeglab_spectral(EEG); LASTCOM = regexprep(LASTCOM, ''^EEG = '', '''');' catch_strings.add_to_hist];
 cb_ascent     = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_ascent(EEG);'     catch_strings.new_and_hist];
 cb_stats      = [try_strings.no_check '[EEG, LASTCOM] = ieeglab_stats_subject(EEG);'  catch_strings.new_and_hist];
 cb_contrast   = [try_strings.no_check '[EEG, LASTCOM] = pop_ieeglab_contrast(EEG);'   catch_strings.new_and_hist];
@@ -85,6 +88,7 @@ uimenu(menu_root, 'Label', 'Import FieldTrip epochs (.mat)', 'Callback', cb_impo
 uimenu(menu_root, 'Label', 'Load electrode coordinates and events', 'Callback', cb_load, 'userdata', ondata);
 % The brain is chosen once here; every brain figure then uses it without asking
 uimenu(menu_root, 'Label', 'Choose brain surfaces', 'Callback', cb_surfaces, 'userdata', ondata);
+uimenu(menu_root, 'Label', 'Build brain surfaces from the T1 MRI (FreeSurfer)', 'Callback', cb_freesurfer, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'Visualize electrodes', 'Callback', cb_vis_elec, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'Preprocess iEEG data', 'Callback', cb_preprocess, 'userdata', ondata);
 uimenu(menu_root, 'Label', 'iEEG re-referencing (common average, CARLA, ICA, bipolar, Laplacian, montage)', 'Callback', cb_reref, 'userdata', ondata);
@@ -127,7 +131,7 @@ end
 % because nothing checked this.
 for f = {'pop_ieeglab_import','ieeglab_import_fieldtrip','ieeglab_load','pop_ieeglab_surfaces','ieeglab_vis_elec','ieeglab_preprocess','pop_ieeglab_reref','pop_ieeglab_spectral', ...
          'ieeglab_stats_subject','pop_ieeglab_ccep_matrix','pop_ieeglab_topoplot','ieeglab_export','ieeglab_plot_heatmap','ieeglab_plot_crp', ...
-         'pop_ieeglab_contrast','pop_ieeglab_phase','pop_ieeglab_bpc','pop_ieeglab_ascent'}
+         'pop_ieeglab_contrast','pop_ieeglab_phase','pop_ieeglab_bpc','pop_ieeglab_ascent','pop_ieeglab_freesurfer'}
     if isempty(which(f{1}))
         warning('eegplugin_ieeglab:missingCallback', ...
             'iEEGLAB menu item calls %s, which is not on the path. That menu item will fail.', f{1});
@@ -176,7 +180,7 @@ uimenu(m, 'Label', 'Tutorial script (ieeglab_tutorial.m)', 'userdata', 'study:on
 fm = uimenu(m, 'Label', 'iEEGLAB functions', 'Separator', 'on', 'userdata', 'study:on');
 fns = {'pop_ieeglab_import', 'Import raw recording'; 'ieeglab_import_fieldtrip', 'Import FieldTrip epochs'; ...
        'ieeglab_load', 'Load electrode coordinates and events'; ...
-       'pop_ieeglab_surfaces', 'Choose brain surfaces'; 'ieeglab_vis_elec', 'Visualize electrodes'; ...
+       'pop_ieeglab_surfaces', 'Choose brain surfaces'; 'ieeglab_freesurfer', 'Build brain surfaces (FreeSurfer)'; 'ieeglab_vis_elec', 'Visualize electrodes'; ...
        'ieeglab_preprocess', 'Preprocess iEEG data'; ...
        'pop_ieeglab_reref', 'iEEG re-referencing'; 'pop_ieeglab_spectral', 'Frequency analysis'; ...
        'pop_ieeglab_ascent', 'Entropy and aperiodic activity (ASCENT)'; ...

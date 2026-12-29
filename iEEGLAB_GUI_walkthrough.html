@@ -358,7 +358,7 @@ pop_ieeglab_ccep_matrix(EEG, 'explained_var');</code></pre></details></li>
     <li data-o="Bipolar"><span class="menu">iEEGLAB &gt; iEEG re-referencing</span>: choose <i>Bipolar</i> in <i>Method</i>, keep the default
       (on depth leads every consecutive pair is formed; the distance check applies to grids and strips).
       <div class="expect"><b>Expect</b>Each contact minus the next one on its lead, at the midpoint of the two.
-      <span class="t">The 14 contacts become 13 channels, RA1-RA2 to RA13-RA14.</span><span class="f">The 198 contacts become 178 channels, from the 197 that have a neighbour (ROP4 has none: ROP3 and ROP5 are bad). Most leads hold groups of contacts 3.3 to 4.2 mm apart with gaps of 7 to 14 mm between groups; 21 channels span such a gap (e.g. LB5-LB6, RB5-RB6).</span> The CCEP results are removed: they describe the
+      <span class="t">The 14 contacts become 13 channels, RA1-RA2 to RA13-RA14.</span><span class="f">The 198 contacts become 178 channels, from the 197 that have a neighbour (ROP4 has none: ROP3 and ROP5 are bad). Most leads hold groups of contacts 3.3 to 4.2 mm apart with gaps of 7 to 14 mm between groups; 23 channels span such a gap (e.g. LB5-LB6, RB5-RB6).</span> The CCEP results are removed: they describe the
       old channels. A bipolar difference cancels any reference common to its two contacts, so the same channels come from
       the CARLA data as from the preprocessed ones.</div>
       <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_reref(EEG, 'method', 'bipolar');</code></pre></details></li>
@@ -705,7 +705,7 @@ EEG = ieeglab_stats_subject(EEG, struct('run_n1', false, 'run_crp', true, 'run_m
       <details class="cmd"><summary>Command line</summary><pre><code>[EEG, info] = ieeglab_icaref(EEGpre);   % keep info to try the other scaling without refitting
 EEG = ieeglab_stats_subject(EEG, struct('run_n1', false, 'run_crp', true, 'run_matrix', true, 'matrix_source', 'crp'));</code></pre></details></li>
     <li data-o="ICA, normalized weights">The same decomposition, with each component's weights divided by their mean before the test, so that it measures only how unevenly the component is spread. The dialog offers it (<i>Weights scaled for that test</i>) but fits ICA again; from the command line, start from the preprocessed dataset again and pass the <code>info</code> of the previous step, so ICA is not fitted a second time.
-      <div class="expect"><b>Expect</b>Re-referencing 12 s with the earlier decomposition; 49 components removed. 5682 of 11172 pairs respond. On the 440 published pairs, the same decision for 77%: 236 respond in both, 58 in iEEGLAB only, 42 in the paper only. Effect size on the pairs that respond in the paper: d = 3.03 [2.40, 3.66]. What it removes: a median of 21 µV RMS over 10 to 300 ms.</div>
+      <div class="expect"><b>Expect</b>Re-referencing 12 s with the earlier decomposition; 49 components removed. 5682 of 11172 pairs respond. On the 440 published pairs, the same decision for 77%: 236 respond in both, 58 in iEEGLAB only, 42 in the paper only. Effect size on the pairs that respond in the paper: d = 3.03 [2.40, 3.66]. What it removes: a median of 20 µV RMS over 10 to 300 ms.</div>
       <details class="cmd"><summary>Command line</summary><pre><code>EEG = ieeglab_icaref(EEGpre, struct('weights', 'normalized', 'decomposition', info));
 EEG = ieeglab_stats_subject(EEG, struct('run_n1', false, 'run_crp', true, 'run_matrix', true, 'matrix_source', 'crp'));</code></pre></details></li>
   </ol>
@@ -1014,7 +1014,10 @@ EEG.ieeglab.contrast.contacts(EEG.ieeglab.contrast.contacts.significant, :)</cod
     <li data-o="Six categories">Select all six categories, or type <code>FACES*, BUILDINGS*, BODIES*, OBJECTS*, SCENES*,
       SCRAMBLED*</code>, <i>Measure</i> power of a band: does any category differ from the others (Welch's F)?
       <div class="expect"><b>Expect</b>12 contacts differ: the six of step 3 and G03, G10, G11, G12, G18 and G26. At PT04, faces stand out; bodies, buildings and objects come next, scenes and scrambled images last. Welch's F says that some category differs, not which: compare two of them (step 3) to find out.</div>
-      <figure class="shot"><img src="tutorial/images/walkthrough/K7_contrast_six.png" alt="Six categories" onerror="this.closest('figure').style.display='none'"></figure></li>
+      <figure class="shot"><img src="tutorial/images/walkthrough/K7_contrast_six.png" alt="Six categories" onerror="this.closest('figure').style.display='none'"></figure>
+      <details class="cmd"><summary>Command line</summary><pre><code>EEG = pop_ieeglab_contrast(EEG, 'conditions', {'FACES*', 'BUILDINGS*', 'BODIES*', 'OBJECTS*', 'SCENES*', 'SCRAMBLED*'}, ...
+    'names', {'faces', 'buildings', 'bodies', 'objects', 'scenes', 'scrambled'}, ...
+    'measure', 'band', 'band', [70 150], 'window', [0 800], 'baseline', [-300 0], 'channel', 'PT04');</code></pre></details></li>
   </ol>
   <p class="ref">Brands, A. M., Devore, S., Devinsky, O., Doyle, W., Flinker, A., Friedman, D., Dugan, P., Winawer, J., &amp;
   Groen, I. I. A. (2024). Temporal dynamics of short-term neural adaptation across human visual cortex. <i>PLOS

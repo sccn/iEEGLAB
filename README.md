@@ -19,6 +19,7 @@ stimulation. Every step runs from the EEGLAB menus or from a script.
 | Or FieldTrip epochs (`ft_preprocessing` output) with their electrode positions | Import FieldTrip epochs (.mat) | `ieeglab_import_fieldtrip` |
 | Electrode coordinates, events and clinician channel labels from the BIDS files | Load electrode coordinates and events | `ieeglab_load` |
 | The brain every brain figure is drawn on, chosen once (else the one matching the coordinates) | Choose brain surfaces | `pop_ieeglab_surfaces` |
+| Pial surfaces from the participant's T1 MRI, when the dataset shares none (runs FreeSurfer in the background, to be installed separately) | Build brain surfaces from the T1 MRI (FreeSurfer) | `pop_ieeglab_freesurfer`, `ieeglab_freesurfer` |
 | Electrodes on the brain | Visualize electrodes | `ieeglab_vis_elec` |
 | Stimulation-artifact blanking, line-noise removal, filtering, epoching, trial and channel rejection, baseline | Preprocess iEEG data | `ieeglab_preprocess` |
 | Re-referencing: CARLA (CCEP), common average, lowest-variance subset, ICA-based, bipolar, Laplacian, custom montages (e.g. a local average) | iEEG re-referencing | `pop_ieeglab_reref`, `ieeglab_montage` |
@@ -66,6 +67,12 @@ Toolbox, CARLA also removes the line noise before ranking the channels.
   `import mne; mne.datasets.fetch_fsaverage()` (if MNE says its download folder
   does not exist, create it first). iEEGLAB uses only `surf/lh.pial` and
   `surf/rh.pial`.
+- **FreeSurfer** (only to build brain surfaces that a dataset does not share):
+  it is free and runs on Linux and macOS; on Windows, install it inside WSL
+  (`wsl --install` in PowerShell, then the
+  [Linux package](https://surfer.nmr.mgh.harvard.edu/fswiki/rel7downloads)).
+  Save the free [license file](https://surfer.nmr.mgh.harvard.edu/registration.html)
+  as `license.txt` in the FreeSurfer folder.
 
 ## Tutorials
 

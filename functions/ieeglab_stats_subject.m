@@ -401,9 +401,8 @@ end
 
 function opt = local_dialog(EEG, opt, isCCEP)
 defDir = '';
-if isfield(EEG,'filepath') && ~isempty(EEG.filepath)
-    defDir = fullfile(EEG.filepath, 'derivatives', 'ieeglab');
-end
+R = ieeglab_recording(EEG);
+if ~isempty(R.folders), defDir = fullfile(R.folders{1}, 'derivatives', 'ieeglab'); end
     function browse(src, ~)
         d = uigetdir(pwd, 'Folder for the exported results');
         if isequal(d, 0), return; end

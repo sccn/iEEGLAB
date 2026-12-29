@@ -207,6 +207,7 @@ if nTr > 1
 end
 EEG.ieeglab = struct('coordsys', coordsys, 'source', 'fieldtrip');
 EEG = eeg_checkset(EEG, 'eventconsistency');
+[~, EEG] = ieeglab_recording(EEG);     % a new dataset loses its file name and folder
 
 if o.verbose
     if nTr > 1

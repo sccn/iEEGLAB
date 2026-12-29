@@ -31,7 +31,7 @@ surf_files = {};   % full paths
 if isfield(opt,'surf_files')
     sf = opt.surf_files;
     if ischar(sf) || isstring(sf), sf = cellstr(sf); end
-    if ~isempty(sf), surf_files = local_resolve_paths(sf, EEG.filepath); end
+    if ~isempty(sf), R = ieeglab_recording(EEG); surf_files = local_resolve_paths(sf, R.folders); end
     if ~isempty(surf_files)
         EEG.ieeglab.opt.surf_files = surf_files;
         if isfield(EEG.ieeglab.opt, 'brain'), EEG.ieeglab.opt = rmfield(EEG.ieeglab.opt, 'brain'); end
@@ -152,8 +152,8 @@ function nm = get_name_only(p)
     nm = [nm ext];
 end
 
-% --- helper: accept bare filenames or full paths, resolve against the dataset ---
-function out = local_resolve_paths(sf, filepath)
+% --- helper: accept bare filenames or full paths, look in the recording's folders ---
+function out = local_resolve_paths(sf, folders)
     out = {};
     for k = 1:numel(sf)
         p = char(sf{k});
@@ -161,12 +161,13 @@ function out = local_resolve_paths(sf, filepath)
             out{end+1} = p; %#ok<AGROW>
             continue
         end
-        cand = fullfile(filepath, get_name_only(p));
-        if exist(cand,'file') == 2
-            out{end+1} = cand; %#ok<AGROW>
+        cand = fullfile(folders, get_name_only(p));
+        cand = cand(cellfun(@(f) exist(f,'file') == 2, cand));
+        if ~isempty(cand)
+            out{end+1} = cand{1}; %#ok<AGROW>
         else
             warning('ieeglab_vis_elec:surfaceNotFound', ...
-                'Surface file not found as "%s" nor in the dataset folder as "%s".', p, cand);
+                'Surface file not found as "%s" nor next to the recording.', p);
         end
     end
 end

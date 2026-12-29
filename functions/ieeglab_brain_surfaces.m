@@ -94,8 +94,8 @@ elseif isempty(sp) && ~isempty(fs) && o.check_fit && local_fits(EEG, fs)
         'fsaverage, so it is drawn (%s).'], fsDir);
 else
     info.message = sprintf(['Coordinates in the participant''s own space (%s), and no pial surfaces were found for ' ...
-        'this participant (derivatives/freesurfer/sub-<label>). Select them, or build them from the T1 with ' ...
-        'FreeSurfer; a template brain will not line up with these coordinates.'], spaceTxt);
+        'this participant (derivatives/freesurfer/sub-<label>). Select them, or build them from the T1 ' ...
+        '(iEEGLAB > Build brain surfaces); a template brain will not line up with these coordinates.'], spaceTxt);
 end
 
 if o.check_fit && ~isempty(files)
@@ -110,14 +110,21 @@ end
 % ======================= helpers =======================
 
 function [files, folder] = local_participant_surfaces(EEG)
-% derivatives/freesurfer/sub-<label> (or freesurfer/sub-<label>) above the data folder
+% Next to the recording, or in derivatives/freesurfer/sub-<label> (or
+% freesurfer/sub-<label>) above it; every folder known for it is tried in turn
 files = {}; folder = '';
-p = local_data_folder(EEG);
-if ~isempty(p)                                % next to the data (the shipped tutorial)
-    g = dir(fullfile(p, '*pial*.gii'));
-    if ~isempty(g), files = fullfile({g.folder}, {g.name}); folder = p; return; end
+R = ieeglab_recording(EEG);
+for k = 1:numel(R.folders)
+    [files, folder] = local_surfaces_from(R.folders{k}, R.subject);
+    if ~isempty(files), return; end
 end
-sub = local_subject(EEG);
+end
+
+function [files, folder] = local_surfaces_from(p, sub)
+files = {}; folder = '';
+g = dir(fullfile(p, '*pial*.gii'));           % next to the data (the shipped tutorial)
+g = local_not_others(g, sub);
+if ~isempty(g), files = fullfile({g.folder}, {g.name}); folder = p; return; end
 if isempty(sub), return; end
 for up = 1:6
     if isempty(p), return; end
@@ -139,23 +146,16 @@ for up = 1:6
 end
 end
 
-function p = local_data_folder(EEG)
-p = '';
-if isfield(EEG,'filepath') && ~isempty(EEG.filepath), p = EEG.filepath; end
-if isempty(p) && isfield(EEG,'BIDS') && isstruct(EEG.BIDS) && isfield(EEG.BIDS,'sourcefile') && ~isempty(EEG.BIDS.sourcefile)
-    p = fileparts(char(EEG.BIDS.sourcefile));
+function g = local_not_others(g, sub)
+% In a folder shared by several participants, sub-<label>_... files are those of
+% that participant only; without a label for this one, they could be anyone's
+tok = regexp({g.name}, '^sub-([A-Za-z0-9]+)', 'tokens', 'once');
+who = cell(1, numel(tok));
+for i = 1:numel(tok), if ~isempty(tok{i}), who{i} = tok{i}{1}; else, who{i} = ''; end, end
+named = ~cellfun(@isempty, who);
+if any(strcmp(who, sub) & named), g = g(strcmp(who, sub));
+elseif ~isempty(sub) || numel(unique(who(named))) > 1, g = g(~named);
 end
-end
-
-function s = local_subject(EEG)
-s = '';
-if isfield(EEG,'subject') && ~isempty(EEG.subject), s = char(string(EEG.subject)); end
-if isempty(s) && isfield(EEG,'filename') && ~isempty(EEG.filename), s = char(EEG.filename); end
-if isempty(s) && isfield(EEG,'BIDS') && isstruct(EEG.BIDS) && isfield(EEG.BIDS,'sourcefile')
-    [~, s] = fileparts(char(EEG.BIDS.sourcefile));
-end
-tok = regexp(s, '^sub-([A-Za-z0-9]+)', 'tokens', 'once');
-if ~isempty(tok), s = tok{1}; end
 end
 
 function cs = local_coordsystem(EEG)
@@ -172,11 +172,8 @@ if isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'coordsys') && ~isempty(EEG.iee
     cs = local_ft_cs(char(EEG.ieeglab.coordsys));   % given with the data (FieldTrip elec.coordsys)
     if ~isempty(cs), return; end
 end
-sub = local_subject(EEG);
-folders = {local_data_folder(EEG)};
-if isfield(EEG,'BIDS') && isstruct(EEG.BIDS) && isfield(EEG.BIDS,'sourcefile') && ~isempty(EEG.BIDS.sourcefile)
-    folders{end+1} = fileparts(char(EEG.BIDS.sourcefile));
-end
+R = ieeglab_recording(EEG);
+sub = R.subject; folders = R.folders;
 for k = 1:numel(folders)
     p = folders{k};
     for up = 0:2                                  % ieeg folder, session folder, participant folder

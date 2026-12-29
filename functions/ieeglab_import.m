@@ -317,8 +317,9 @@ end
 tok = regexp(name, '^(sub-[A-Za-z0-9]+)', 'tokens', 'once');
 if ~isempty(tok), EEG.subject = tok{1}; end
 if isempty(evTsv) && ~isempty(event), EEG.event = event; end   % markers of the file, when no events.tsv
-EEG.BIDS.sourcefile = file;                % where ieeglab_load looks for the sidecar files
-EEG.etc.ieeglab_import = struct('source', file, 'first_sample', s0, 'last_sample', s1 - 1, ...
+source = ieeglab_abspath(file);            % still found after a cd
+EEG.BIDS.sourcefile = source;              % where ieeglab_load looks for the sidecar files
+EEG.etc.ieeglab_import = struct('source', source, 'first_sample', s0, 'last_sample', s1 - 1, ...
     'onset_shift_s', s0 / srate, 'channels_in_file', numel(labels), 'pnts_in_file', pnts, ...
     'recording_channels', {labels});           % every channel, in channels.tsv order (varsubset's blocks)
 EEG = eeg_checkset(EEG);

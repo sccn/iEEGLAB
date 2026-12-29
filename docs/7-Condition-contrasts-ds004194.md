@@ -91,6 +91,12 @@ Select all six categories, or type `FACES*, BUILDINGS*, BODIES*, OBJECTS*, SCENE
 
 ![Six categories](https://raw.githubusercontent.com/sccn/iEEGLAB/main/tutorial/images/walkthrough/K7_contrast_six.png)
 
+```matlab
+EEG = pop_ieeglab_contrast(EEG, 'conditions', {'FACES*', 'BUILDINGS*', 'BODIES*', 'OBJECTS*', 'SCENES*', 'SCRAMBLED*'}, ...
+    'names', {'faces', 'buildings', 'bodies', 'objects', 'scenes', 'scrambled'}, ...
+    'measure', 'band', 'band', [70 150], 'window', [0 800], 'baseline', [-300 0], 'channel', 'PT04');
+```
+
 ## How the test works
 
 Trials are the unit, so the answer is about this participant's contacts. At every time (and frequency), Welch's t compares the two conditions (Welch's F compares more), given as the z with the same p on its own degrees of freedom. The condition labels of the trials are shuffled 5000 times, the same way for every contact, and everything is computed again (Maris & Oostenveld, 2007). Within a contact, times (and frequencies) beyond the threshold of p < 0.05 that touch form clusters; a cluster's p is the share of shuffles whose heaviest cluster is at least as heavy. Each contact's p is that of its strongest cluster, and the false discovery rate is controlled over contacts; at the contacts kept, a cluster is significant at the level that matches the contacts kept (Benjamini & Bogomolov, 2014). A cluster says that the conditions differ, not exactly when or at which frequencies (Sassenhagen & Draschkow, 2019): its edges are descriptive. The difference over the whole window (`window_diff`) is the effect size to report; the mean over a cluster is biased upward, since its points were chosen for being large.

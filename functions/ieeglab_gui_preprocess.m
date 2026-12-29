@@ -482,10 +482,9 @@ try
     if isfield(EEG,'BIDS') && isfield(EEG.BIDS,'tInfo') && isfield(EEG.BIDS.tInfo,'PowerLineFrequency')
         v = EEG.BIDS.tInfo.PowerLineFrequency;
     else
-        folders = {EEG.filepath};
-        if isfield(EEG,'BIDS') && isfield(EEG.BIDS,'sourcefile'), folders{end+1} = fileparts(char(EEG.BIDS.sourcefile)); end
-        stems = {};                               % this recording's own sidecar, when a folder holds several runs
-        if isfield(EEG,'BIDS') && isfield(EEG.BIDS,'sourcefile'), [~, stems{end+1}] = fileparts(char(EEG.BIDS.sourcefile)); end
+        R = ieeglab_recording(EEG);
+        folders = R.folders;
+        stems = {[R.name '_ieeg']};               % this recording's own sidecar, when a folder holds several runs
         if isfield(EEG,'filename') && ~isempty(EEG.filename), [~, stems{end+1}] = fileparts(char(EEG.filename)); end
         for k = 1:numel(folders)
             d = dir(fullfile(folders{k}, '*_ieeg.json'));

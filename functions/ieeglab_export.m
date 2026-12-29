@@ -34,10 +34,17 @@ function [files, com] = ieeglab_export(EEG, outdir, opt)
 %
 % Options:
 %   .formats    cellstr, any of {'tsv','json','mat'}. Default all three.
-%   .prefix     filename stem. Default derived from EEG.filename, e.g.
-%               sub-02_ses-01_task-ccep_run-01
-%   .overwrite  default true. When false, every target is checked before
-%               anything is written, so a refusal leaves the folder untouched.
+%   .prefix     filename stem. Default: the name of the dataset's file, with its
+%               participant (sub-02_clean); for a dataset not saved yet, the name
+%               of its recording, e.g. sub-02_ses-01_task-ccep_run-01 (see
+%               ieeglab_recording), followed by the name you gave the dataset
+%               (EEG.setname) if you renamed it. When files of that name in the
+%               folder come from another recording, _2 (_3, ...) is added: they
+%               are not replaced unless you give the prefix (the json and mat
+%               files say which recording they come from, the tsv files do not).
+%   .overwrite  default true: files replaced are listed. When false, every
+%               target is checked before anything is written, so a refusal
+%               leaves the folder untouched.
 %   .verbose    default true
 %
 % Cedric Cannard, iEEGLAB, 2026
@@ -60,14 +67,23 @@ end
 
 if nargin < 2 || isempty(outdir)
     start = pwd;
-    if isfield(EEG,'filepath') && ~isempty(EEG.filepath) && isfolder(EEG.filepath), start = EEG.filepath; end
+    rec = ieeglab_recording(EEG);
+    if ~isempty(rec.folders) && isfolder(rec.folders{1}), start = rec.folders{1}; end
     outdir = uigetdir(start, 'Choose a folder for the iEEGLAB results');
     if isequal(outdir, 0), return; end
 end
 outdir = char(outdir);
 
 prefix = char(opt.prefix);
-if isempty(prefix), prefix = local_prefix(EEG); end
+if isempty(prefix)
+    asked = local_prefix(EEG); prefix = asked; k = 1;
+    while local_is_others(EEG, outdir, prefix)
+        k = k + 1; prefix = sprintf('%s_%d', asked, k);
+    end
+    if k > 1
+        fprintf('[export] %s_* in %s come from another recording: this one is written as %s_*.\n', asked, outdir, prefix);
+    end
+end
 fn = @(desc, ext) fullfile(outdir, sprintf('%s_desc-%s_ieeglab.%s', prefix, desc, ext));
 
 % ---------- collect ----------
@@ -126,8 +142,8 @@ if any(strcmp(fmt,'mat'))
     plan(end+1) = struct('file', fullfile(outdir, sprintf('%s_ieeglab.mat', prefix)), 'kind', 'mat', 'data', {R});
 end
 
+exists = arrayfun(@(p) isfile(p.file), plan);
 if ~opt.overwrite
-    exists = arrayfun(@(p) exist(p.file, 'file') == 2, plan);
     if any(exists)
         [~, n, e] = cellfun(@fileparts, {plan(exists).file}, 'UniformOutput', false);
         error('ieeglab_export:exists', ...
@@ -154,7 +170,9 @@ end
 if opt.verbose
     fprintf('[export] Wrote %d file(s) to %s\n', numel(files), outdir);
     for i = 1:numel(files)
-        [~, n, e] = fileparts(files{i}); fprintf('           %s%s\n', n, e);
+        [~, n, e] = fileparts(files{i}); note = '';
+        if exists(i), note = '   (replaced the file of that name)'; end
+        fprintf('           %s%s%s\n', n, e, note);
     end
 end
 com = sprintf('ieeglab_export(EEG, ''%s'', %s);', strrep(outdir, '''', ''''''), ...
@@ -164,15 +182,62 @@ end
 % ======================= helpers =======================
 
 function p = local_prefix(EEG)
+% The dataset's name, with enough of its recording's to tell it from the others
+R = ieeglab_recording(EEG);
+clean = @(s) regexprep(s, '[^\w-]', '_');
+rec = clean(R.name);
+who = rec;                                     % participant, else recording
+if ~isempty(R.label), who = ['sub-' clean(R.label)]; end
+has = @(s, w) isempty(w) || ~isempty(regexpi(s, [regexptranslate('escape', w) '(?![A-Za-z0-9])'], 'once'));
+
 p = '';
-if isfield(EEG,'filename') && ~isempty(EEG.filename)
+if isfield(EEG,'filename') && ~isempty(EEG.filename)         % saved by the user
     [~, p] = fileparts(EEG.filename);
     p = regexprep(p, '_(ieeg|eeg)$', '');
+    if ~has(p, who), p = [who '_' p]; end
 end
-if isempty(p) && isfield(EEG,'setname') && ~isempty(EEG.setname)
-    p = regexprep(EEG.setname, '[^\w-]', '_');
+if isempty(p)                                  % not saved: EEGLAB empties the file name of a new dataset
+    name = '';
+    if isfield(EEG,'setname'), name = strtrim(char(EEG.setname)); end
+    given = regexprep(name, '( epochs)+$', '');   % added by ieeglab_preprocess
+    first = regexprep(R.setname, '( epochs)+$', '');
+    if ~isempty(rec) && any(strcmp(given, {'', 'iEEGLAB', R.name, first}))
+        p = rec;                                  % never renamed
+    elseif ~isempty(rec) && ~isempty(first) && ~isempty(regexp(name, ['^' regexptranslate('escape', first) '(?![A-Za-z0-9])'], 'once'))
+        p = [rec clean(name(numel(first)+1:end))];   % EEGLAB added to the name (raw resampled)
+    elseif ~isempty(name)
+        p = clean(name);                          % a name given by the user, or a merge
+        lead = rec; if R.merged || isempty(rec), lead = who; end
+        if ~has(p, who), p = [lead '_' p]; end
+    end
 end
 if isempty(p), p = 'ieeglab'; end
+end
+
+function id = local_id(EEG)
+% Stands for the recording's full path, which stays out of the shared files
+R = ieeglab_recording(EEG);
+f = strrep(R.file, '\', '/');
+if ispc, f = lower(f); end
+id = '';
+if ~isempty(f), id = ieeglab_hash(f); end
+end
+
+function tf = local_is_others(EEG, outdir, prefix)
+% Do the files of that name in the folder come from another recording? (false
+% when they do not say)
+tf = false; id = '';
+f = fullfile(outdir, [prefix '_desc-pipeline_ieeglab.json']);
+m = fullfile(outdir, [prefix '_ieeglab.mat']);
+try
+    if isfile(f), P = jsondecode(fileread(f)); id = P.dataset.recording_id;
+    elseif isfile(m), P = load(m, 'pipeline'); id = P.pipeline.dataset.recording_id;
+    end
+catch
+    return                                     % written before iEEGLAB kept the recording
+end
+mine = local_id(EEG);
+tf = ~isempty(id) && ~isempty(mine) && ~strcmp(id, mine);
 end
 
 function T = local_channel_table(EEG, haveM)
@@ -278,7 +343,8 @@ P.generated_by = 'iEEGLAB';
 P.ieeglab_version = local_version();
 P.date = char(datetime('now', 'Format', 'yyyy-MM-dd''T''HH:mm:ss'));
 P.matlab_version = version;
-P.dataset = struct('filename', local_str(EEG, 'filename'), 'setname', local_str(EEG, 'setname'), ...
+rec = ieeglab_recording(EEG);
+P.dataset = struct('recording', rec.name, 'recording_id', local_id(EEG), 'filename', local_str(EEG, 'filename'), 'setname', local_str(EEG, 'setname'), ...
     'srate', EEG.srate, 'nbchan', EEG.nbchan, 'trials', EEG.trials, 'pnts', EEG.pnts);
 if isfield(EEG,'times') && ~isempty(EEG.times), P.dataset.epoch_ms = [EEG.times(1) EEG.times(end)]; end
 P.reference = local_str(EEG, 'ref');

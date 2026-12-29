@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Brain surfaces from the T1 MRI with FreeSurfer** (`ieeglab_freesurfer`,
+  menu *Build brain surfaces from the T1 MRI (FreeSurfer)*; #7): for a dataset
+  that shares a participant's T1 but no pial surfaces. FreeSurfer's `recon-all`
+  runs in the background, on Windows inside WSL, and the surfaces are copied
+  where *Choose brain surfaces* finds them. The MRI is not re-centred, so the
+  surfaces stay in the space of its coordinates; files already there are never
+  replaced; two runs never work on the same MRI; a run that was stopped starts
+  again where it can. FreeSurfer
+  and its free license have to be installed.
 - **Heart channels kept for heart-brain analyses** (`ieeglab_import`
   `'heart'`, default on; `ieeglab_add_heart`): the ECG, EKG and PPG channels of
   a recording are read with the contacts and kept aside, unfiltered at the
@@ -133,6 +142,30 @@
 
 ### Fixed
 
+- **A second participant's export replaced the first one's** (`ieeglab_export`;
+  #19): both were named `iEEGLAB_epochs`. EEGLAB empties the file name and
+  folder of a dataset kept as new, and only these were read. A dataset now
+  remembers its recording (`ieeglab_recording`, `EEG.ieeglab.recording`), and
+  files are named after it (`sub-02_ses-ieeg01_task-ccep_run-01_...`); a dataset
+  the user renamed or saved keeps that name behind its recording's or its
+  participant's. Files of the same name that come from another recording
+  are not replaced (`_2` is added; the JSON and MAT files tell); replaced files are listed, and the JSON names
+  the recording. FieldTrip imports too. Epoched datasets
+  are named after theirs instead of all `iEEGLAB epochs`.
+- **Brain surfaces of a dataset kept as new** (`ieeglab_brain_surfaces`; #14)
+  were not found next to the recording, and the surfaces remembered for one
+  participant could be offered for another, also when several participants share
+  a folder. For the same reason the line noise
+  removal proposed 60 Hz for recordings at 50 Hz, and the sidecar files were not
+  found again.
+- **A window for a new dataset after figures** (#15): *Frequency analysis* and
+  *Visualize electrodes* only draw, and no longer ask to name a new dataset.
+- **List of recordings cut on the wrong side** (`pop_ieeglab_import`; #16): with
+  a folder ending in a separator or given as a relative path, the list showed
+  part of the folder or lost the participant. A recording imported with a
+  relative path keeps its sidecar files when MATLAB's folder changes.
+- Tutorials: 23 bipolar channels of ds004696 sub-02 span a gap of 7 to 14 mm,
+  not 21 (#17); ICA with normalized weights removes a median of 20 µV, not 21 (#18).
 - `validate_fieldtrip_uci29`, `validate_icaref_michelmann` and
   `validate_laplacian_phase_uci29` read the contact positions the tutorial
   lists, `SubjectUCI29_elec_acpc_fr.mat`, instead of `_f`, which it does not

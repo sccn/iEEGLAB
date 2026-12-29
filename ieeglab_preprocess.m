@@ -367,7 +367,9 @@ if local_opt(opt,'apply_epoch',false) && isfield(opt,'epoch_window') && ~continu
             % again without that one warning (and its "In ..." lines), and lastwarn is
             % put back, so a script checking for warnings does not see it either.
             [w0, w0id] = lastwarn;
-            txt = evalc('EEG = pop_epoch(EEG, evtTypes, t_ms/1000, ''epochinfo'',''yes'', ''newname'',''iEEGLAB epochs'');');
+            newname = 'iEEGLAB epochs';               % the recording's name stays in the dataset's
+            if ~isempty(EEG.setname), newname = [regexprep(char(EEG.setname), ' epochs$', '') ' epochs']; end
+            txt = evalc('EEG = pop_epoch(EEG, evtTypes, t_ms/1000, ''epochinfo'',''yes'', ''newname'', newname);');
             if contains(lastwarn, 'single-trial ERP baseline')
                 % the last other warning pop_epoch printed, else the one before the call
                 other = regexp(txt, '^\[?Warning: ([^\r\n]*?)\]?[ \t]*$', 'tokens', 'lineanchors');
@@ -433,6 +435,7 @@ EEG.ieeglab.opt = local_persist(opt);
 if isfield(EEG.ieeglab.opt,'event_filters') && EEG.trials > 1
     EEG.ieeglab.opt = rmfield(EEG.ieeglab.opt, 'event_filters');   % applied; not to be re-applied
 end
+[~, EEG] = ieeglab_recording(EEG);     % kept while the file is known: a new dataset loses it
 EEG = eeg_checkset(EEG);
 replay = rmfield(opt, intersect(fieldnames(opt), {'events','plot','events_from_tsv'}));
 replay.plot = false;

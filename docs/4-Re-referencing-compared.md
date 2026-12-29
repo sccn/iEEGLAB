@@ -88,7 +88,7 @@ EEG = ieeglab_stats_subject(EEG, struct('run_n1', false, 'run_crp', true, 'run_m
 
 The same decomposition, with each component's weights divided by their mean before the test, so that it measures only how unevenly the component is spread. The dialog offers it (*Weights scaled for that test*) but fits ICA again; from the command line, start from the preprocessed dataset again and pass the `info` of the previous step, so ICA is not fitted a second time.
 
-> **Expect.** Re-referencing 12 s with the earlier decomposition; 49 components removed. 5682 of 11172 pairs respond. On the 440 published pairs, the same decision for 77%: 236 respond in both, 58 in iEEGLAB only, 42 in the paper only. Effect size on the pairs that respond in the paper: d = 3.03 [2.40, 3.66]. What it removes: a median of 21 µV RMS over 10 to 300 ms. This is why it is not the default: it removes a quarter of the components, and contacts without a published response respond (see below).
+> **Expect.** Re-referencing 12 s with the earlier decomposition; 49 components removed. 5682 of 11172 pairs respond. On the 440 published pairs, the same decision for 77%: 236 respond in both, 58 in iEEGLAB only, 42 in the paper only. Effect size on the pairs that respond in the paper: d = 3.03 [2.40, 3.66]. What it removes: a median of 20 µV RMS over 10 to 300 ms. This is why it is not the default: it removes a quarter of the components, and contacts without a published response respond (see below).
 
 ```matlab
 EEG = ieeglab_icaref(EEGpre, struct('weights', 'normalized', 'decomposition', info));

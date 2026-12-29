@@ -58,7 +58,8 @@ auto = struct('elec_tsv', ieeglab_bids_sibling(EEG, 'electrodes'), ...
               'events_tsv', ieeglab_bids_sibling(EEG, 'events'), ...
               'channels_tsv', ieeglab_bids_sibling(EEG, 'channels'));
 if interactive
-    [g, wasCanceled] = ieeglab_gui_load1(EEG.filepath, auto);
+    R = ieeglab_recording(EEG);
+    [g, wasCanceled] = ieeglab_gui_load1([R.folders{1:min(1, end)}], auto);
     if wasCanceled || isempty(g), return; end
     opt.elec_tsv = g.elec_tsv; opt.events_tsv = g.events_tsv; opt.channels_tsv = g.channels_tsv;
 else
@@ -316,6 +317,7 @@ end
 fns = fieldnames(opt);
 for k = 1:numel(fns), base.(fns{k}) = opt.(fns{k}); end
 EEG.ieeglab.opt = base;
+[~, EEG] = ieeglab_recording(EEG);     % kept while the file is known: a new dataset loses it
 EEG = eeg_checkset(EEG);
 
 applied = struct('elec_tsv', opt.elec_tsv, 'events_tsv', opt.events_tsv, 'channels_tsv', opt.channels_tsv, ...
