@@ -217,6 +217,11 @@ S = I; S.event = struct('type', 'stim', 'latency', 1000, 'duration', 0);
 [~, R] = evalc('pop_resample(eeg_eegrej(eeg_checkset(S, ''eventconsistency''), [20001 20003]), 512)');
 tc.assertEqual(R.pnts, ceil(n / 4));
 tc.verifyError(@() ieeglab_add_heart(R, false), 'ieeglab_add_heart:cut');
+% the heart channel is already a channel: nothing to place, whatever was cut
+A = ieeglab_add_heart(I, false); A.ieeglab = I.ieeglab;
+[~, A] = evalc('eeg_eegrej(A, [20001 20100])');
+D = tc.verifyWarning(@() ieeglab_add_heart(A, false), 'ieeglab_add_heart:exists');
+tc.verifyEqual(D.data, A.data); tc.verifyFalse(isfield(D.ieeglab, 'heart'));
 % more data than were imported
 [~, M] = evalc('pop_mergeset(I, I)');
 M.ieeglab = I.ieeglab;
@@ -302,11 +307,26 @@ if exist('pop_biosig', 'file') == 2 && exist('sopen', 'file') == 2
         tc.verifyEqual(double(A.data(3, 1:m)), double(A.data(1, 1:m)), 'AbsTol', 1e-3, sprintf('EDF+, %g Hz', rate));
     end
 end
-% a boundary event added by hand to data that are whole
-for len = [NaN 100]
-    E = K; E.event = struct('type', 'boundary', 'latency', 9000.5, 'duration', len);
-    local_verify_aligned(tc, E);
+% resampled down and back up, the data are as long as the recording again in spite of a cut
+W = local_with_pauses(tc, 'downup', fs, 30 * fs, at); hidden = 0;
+for len = 9:8:41
+    [~, C] = evalc('pop_resample(pop_resample(eeg_eegrej(W, [40001 40000 + len]), 256), fs)');
+    hidden = hidden + (C.pnts == W.pnts);
+    tc.verifyError(@() ieeglab_add_heart(C, false), 'ieeglab_add_heart:cut');
 end
+tc.assertGreaterThan(hidden, 0);
+hidden = 0;
+for len = 9:8:41                                              % over a pause: its event has no duration
+    [~, C] = evalc('pop_resample(pop_resample(eeg_eegrej(W, at(3) + [-5, len - 6]), 256), fs)');
+    hidden = hidden + (C.pnts == W.pnts);
+    tc.verifyNotEmpty(local_refused(C), sprintf('%d samples cut', len));
+end
+tc.assertGreaterThan(hidden, 0);
+% so a break that the recording does not have is not accepted, whatever the length
+E = K; E.event = struct('type', 'boundary', 'latency', 9000.5, 'duration', 100);
+tc.verifyError(@() ieeglab_add_heart(E, false), 'ieeglab_add_heart:cut');
+E.event.duration = NaN;
+tc.verifyError(@() ieeglab_add_heart(E, false), 'ieeglab_add_heart:breaks');
 % a break with a duration of its own, as an EDF+ annotation has one, and a cut as long
 E = V; E.event = struct('type', {'stim', 'boundary'}, 'latency', {1000, 20001}, 'duration', {0, 3});
 E = ieeglab_heart_breaks(E);

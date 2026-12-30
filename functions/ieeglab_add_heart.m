@@ -28,10 +28,11 @@ function EEG = ieeglab_add_heart(EEG, verbose)
 % the recording), the rounding of the resampler can hide a cut shorter than two
 % samples at the new rate: the heartbeats are then off by less than one sample
 % (three samples and 1.5 when the data were resampled in two or three steps).
+% When the data were downsampled and then upsampled, these are samples of the
+% lowest rate and the heartbeats can be off by the whole cut, which can be longer
+% if the recording has pauses (one more sample for each).
 % EEGLAB itself deletes the event of a cut or a pause shorter than one sample at
 % the new rate when it is the first event of the dataset.
-% Data downsampled and brought back to the recording's own rate hide a cut
-% shorter than two samples of the lowest rate, even with its event.
 %
 % It also stops when it cannot tell where the heartbeats fall: data with breaks
 % that were resampled and whose boundary events were deleted or do not fall where
@@ -46,6 +47,12 @@ if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab) || ~isfield(EEG.ieeglab, '
     return
 end
 H = EEG.ieeglab.heart;
+labels = cellstr(H.labels);
+dup = ismember(lower(labels), lower({EEG.chanlocs.labels}));
+if any(dup)
+    warning('ieeglab_add_heart:exists', 'Already a channel, not added again: %s', strjoin(labels(dup), ', '));
+    if all(dup), EEG.ieeglab = rmfield(EEG.ieeglab, 'heart'); return; end
+end
 if EEG.trials > 1
     error('ieeglab_add_heart:epoched', ['The heart channels can only be added to continuous data (this dataset ' ...
         'has %d epochs): add them before epoching.'], EEG.trials);
@@ -54,7 +61,7 @@ end
 % The first imports with heart channels did not note them: possible now if the
 % data still have the rate and the length of the recording.
 [~, B] = ieeglab_heart_breaks(EEG);
-whole = EEG.srate == H.srate && EEG.pnts == size(H.data, 2);  % then nothing was cut, whatever the events
+whole = EEG.srate == H.srate && EEG.pnts == size(H.data, 2);  % or a cut made up by samples added in two resamplings
 noted = true; breaks = zeros(0, 2);
 if isfield(H, 'breaks'), breaks = H.breaks;
 elseif whole, breaks = B;
@@ -64,7 +71,7 @@ end
 % EEGLAB gives the boundary event of a cut the length of the cut as duration.
 % The recording's own can have one too (EDF+ annotations).
 own = breaks(:, 2)' * EEG.srate / H.srate;
-isCut = ~whole & B(:, 2) > 0 & ~any(abs(B(:, 2) - own) <= 1e-6 * own, 2);
+isCut = B(:, 2) > 0 & ~any(abs(B(:, 2) - own) <= 1e-6 * own, 2);
 if any(isCut)
     c = B(find(isCut, 1), :) / EEG.srate;
     error('ieeglab_add_heart:cut', ['The data have a boundary event of %.4g s at %.3f s that the import did not note. ' ...
@@ -97,7 +104,7 @@ end
 % A cut over a pause of the recording takes its unknown duration (NaN), and a cut
 % can be as long as a break of the recording: a break that is not where the
 % recording has one can be a cut. Those of events.tsv (0) cannot.
-lost = ~whole & B(:, 2) ~= 0 & B(:, 1) > 1 & ~any(abs(B(:, 1) - at) < 0.5, 2);
+lost = B(:, 2) ~= 0 & B(:, 1) > 1 & ~any(abs(B(:, 1) - at) < 0.5, 2);
 if any(lost)
     error('ieeglab_add_heart:breaks', ['The heartbeats could be shifted: the data have a break (boundary event) at ' ...
         '%.3f s that the import did not note there. Import again, and add the heart channels (ieeglab_add_heart) ' ...
@@ -105,6 +112,7 @@ if any(lost)
 end
 % The samples that several resamplings add at the breaks can make up for a cut whose
 % event was deleted: every break of the recording must still be there, in its place
+% (not in data as long as the recording: their events may have been replaced)
 gone = ~whole & at > 1 & at <= size(X, 2) & ~any(abs(B(:, 1) - at) < 0.5, 1);
 if any(gone)
     error('ieeglab_add_heart:breaks', ['The heartbeats could be shifted: the recording has a break at %.3f s, and the ' ...
@@ -112,11 +120,6 @@ if any(gone)
         'again, and add the heart channels (ieeglab_add_heart) before resampling or cutting.'], at(find(gone, 1)) / EEG.srate);
 end
 X(:, end+1:EEG.pnts) = repmat(X(:, end), 1, extra);
-labels = cellstr(H.labels);
-dup = ismember(lower(labels), lower({EEG.chanlocs.labels}));
-if any(dup)
-    warning('ieeglab_add_heart:exists', 'Already a channel, not added again: %s', strjoin(labels(dup), ', '));
-end
 n0 = EEG.nbchan;
 add = find(~dup);
 EEG.data(n0 + (1:numel(add)), :) = cast(X(add, :), 'like', EEG.data);
