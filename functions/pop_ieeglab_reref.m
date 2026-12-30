@@ -276,6 +276,7 @@ if strcmp(g.method, 'varsubset') && hadBaseline
          'only the baseline (or ieeglab_preprocess with apply_car = true and car_method = ''varsubset'').']);
 end
 
+[~, EEG] = ieeglab_recording(EEG);     % kept before anything changes: a new dataset loses its file
 if isMontage
     % ---- run: montage
     if strcmp(g.method, 'bipolar')
