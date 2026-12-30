@@ -34,6 +34,8 @@ function [EEG, T, com] = ieeglab_bad_channels(EEG, opt)
 %   .drop_bad_stim_sites for CCEP data, also drop trials whose stimulated pair
 %                        includes a bad contact. Default true, as in the original
 %                        pipeline (is_good_pair). Uses exact token matching.
+%                        Dropping trials removes the results computed with them
+%                        (ieeglab_clear_results); removing contacts alone does not.
 %   .honor_previous      keep marks from an earlier pass (e.g. ieeglab_load). Default true.
 %   .keep_channels       labels forced GOOD, overriding every source (a user
 %                        decision to keep a clinician-marked channel). Default [].
@@ -297,6 +299,7 @@ if opt.drop_bad_stim_sites && any(isBad)
                     nnz(dropTr), EEG.trials);
             end
             EEG = pop_select(EEG, 'notrial', find(dropTr));
+            EEG = ieeglab_clear_results(EEG, opt.verbose);
         end
     elseif isfield(EEG,'event') && ~isempty(EEG.event)
         dropEv = ieeglab_events_using(EEG.event, badLabels);

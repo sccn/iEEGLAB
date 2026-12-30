@@ -23,6 +23,7 @@ function ieeglab_plot_spectral(EEG, S, varargin)
 %
 % Cedric Cannard, iEEGLAB, 2026
 
+ieeglab_check_results(EEG, S);
 p = inputParser;
 p.addParameter('channel', []);
 p.addParameter('clim', []);

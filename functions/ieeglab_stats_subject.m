@@ -330,6 +330,7 @@ else
     if ~isempty(msg), warning('ieeglab_stats_subject:untestable', '%s', msg); end
     T = sortrows(T, {'site','channel'});
 end
+EEG = ieeglab_check_results(EEG, 'store');
 EEG.ieeglab.stats = struct('table', T, 'crp', crpAll, 'opt', opt);
 if isfield(EEG.ieeglab,'ccep_matrix') && isfield(EEG.ieeglab.ccep_matrix,'source') ...
         && strcmp(EEG.ieeglab.ccep_matrix.source, 'crp')

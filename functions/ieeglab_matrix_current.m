@@ -8,13 +8,19 @@ function [tf, why] = ieeglab_matrix_current(EEG)
 % The matrix records the options and size of its source table. Re-running N1
 % or CRP with other settings leaves a matrix that no longer describes the
 % results next to it; export and the electrode plots check this first, so
-% they never mix two analyses. why says what is wrong when tf is false.
+% they never mix two analyses. A matrix computed before the data changed is not
+% current either (ieeglab_check_results). why says what is wrong when tf is false.
 %
 % Cedric Cannard, iEEGLAB, 2026
 
 tf = false;
 why = 'there is no connectivity matrix on the dataset';
 if ~isfield(EEG,'ieeglab') || ~isfield(EEG.ieeglab,'ccep_matrix') || isempty(EEG.ieeglab.ccep_matrix)
+    return
+end
+[~, old] = ieeglab_check_results(EEG, 'quiet');
+if ~isempty(old)
+    why = 'the data were changed outside iEEGLAB after it was computed; run the CCEP analysis again';
     return
 end
 M = EEG.ieeglab.ccep_matrix;

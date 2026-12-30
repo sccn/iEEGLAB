@@ -42,7 +42,7 @@ cargs = reshape([args(1:2:end); args(2:2:end)], 1, []);
 cargs = cargs(repelem(keep, 2));
 
 R = ieeglab_bpc(EEG, channel, cargs{:});
-if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
+EEG = ieeglab_check_results(EEG, 'store');
 EEG.ieeglab.bpc = R;
 if doPlot, ieeglab_plot_bpc(EEG, R); end
 

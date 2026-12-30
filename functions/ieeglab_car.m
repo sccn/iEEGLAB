@@ -45,7 +45,8 @@ function [EEG, out] = ieeglab_car(EEG, opt)
 %                 labels (letters, then a trailing number).
 %
 % Outputs:
-%   EEG - re-referenced. EEG.ref and EEG.ieeglab.car record what was done.
+%   EEG - re-referenced. EEG.ref and EEG.ieeglab.car record what was done;
+%         results computed before it are removed (ieeglab_clear_results).
 %   out - struct array, one entry per stimulation-site group, with fields
 %         group, trials, car_channels, excluded_channels, n_sel, stats
 %
@@ -142,6 +143,7 @@ if size(EEG.data, 3) == 1 && strcmpi(opt.car_method, 'car') && (~isfield(EEG, 'e
     EEG.ieeglab.car = struct('method', 'car', 'timewin_ms', [], 'persite', false, 'neighbors', 0, 'n_groups', 1, ...
         'groups', struct('site', 'all', 'reference', {cellstr(labels(good))}, ...
         'excluded', {cellstr(labels(badIdx))}, 'stats', struct()));
+    EEG = ieeglab_clear_results(EEG, opt.verbose);
     if opt.verbose
         fprintf('[CAR] Continuous data: %d/%d channels in the reference, %d excluded (%s).\n', ...
             numel(good), EEG.nbchan, numel(badIdx), strjoin(cellstr(labels(badIdx)), ','));
@@ -324,6 +326,7 @@ EEG.ieeglab.car = struct('method', opt.car_method, 'timewin_ms', opt.car_timewin
         'reference', cellfun(@(c) cellstr(labels(c)), {out.car_channels}, 'UniformOutput', false), ...
         'excluded', cellfun(@(c) cellstr(labels(c)), {out.excluded_channels}, 'UniformOutput', false), ...
         'stats', {out.stats}));
+EEG = ieeglab_clear_results(EEG, opt.verbose);
 
 r_after = local_rank_proxy(X);
 if r_after < r_before

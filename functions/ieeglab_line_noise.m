@@ -77,7 +77,8 @@ function [EEG, info] = ieeglab_line_noise(EEG, opt)
 % mains noise usually is; a burst shorter than the window is only partly removed.
 % Data split by 'boundary' events are fitted in segments, epoched data one epoch
 % at a time (one window when an epoch is shorter than 1.5 windows). Samples that
-% are NaN are left out of the fit and stay NaN.
+% are NaN are left out of the fit and stay NaN. Results computed before are
+% removed (ieeglab_clear_results) when a sine was subtracted.
 %
 % References
 %   de Cheveigne, A. (2020). ZapLine: A simple and effective method to remove
@@ -225,6 +226,7 @@ end
 amp = cell2mat(arrayfun(@(x) hypot(x.c(1, :), x.c(2, :))', W, 'UniformOutput', false));
 info.amplitude = median(amp, 2);
 EEG.ieeglab.line_noise = info;
+EEG = ieeglab_clear_results(EEG, opt.verbose);
 
 if opt.verbose
     [mx, im] = max(info.amplitude);

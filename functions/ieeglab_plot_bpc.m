@@ -25,6 +25,7 @@ function info = ieeglab_plot_bpc(EEG, R, varargin)
 %
 % Cedric Cannard, iEEGLAB, 2026
 
+ieeglab_check_results(EEG, R);
 p = inputParser;
 p.addParameter('draw', true);
 p.parse(varargin{:});

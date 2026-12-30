@@ -100,6 +100,7 @@ end
 fn = @(desc, ext) fullfile(outdir, sprintf('%s_desc-%s_ieeglab.%s', prefix, desc, ext));
 
 % ---------- collect ----------
+EEG = ieeglab_check_results(EEG);            % results of other data are not exported, with a warning
 R = struct();
 haveM = isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'ccep_matrix') && ~isempty(EEG.ieeglab.ccep_matrix);
 if haveM

@@ -49,7 +49,7 @@ cargs = reshape([args(1:2:end); args(2:2:end)], 1, []);
 cargs = cargs(repelem(keep, 2));
 
 S = ieeglab_contrast(EEG, cargs{:});
-if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
+EEG = ieeglab_check_results(EEG, 'store');
 EEG.ieeglab.contrast = S;
 if doPlot, ieeglab_plot_contrast(EEG, S, 'channel', channel); end
 

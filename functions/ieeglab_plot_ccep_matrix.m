@@ -30,7 +30,10 @@ p.addParameter('title', '');
 p.parse(varargin{:});
 o = p.Results;
 
-if isfield(M,'ieeglab') && isfield(M.ieeglab,'ccep_matrix'), M = M.ieeglab.ccep_matrix; end
+if isfield(M,'ieeglab') && isfield(M.ieeglab,'ccep_matrix')
+    ieeglab_check_results(M, M.ieeglab.ccep_matrix);       % an error when the data changed since
+    M = M.ieeglab.ccep_matrix;
+end
 if ~isfield(M, metric)
     avail = intersect({'response','amplitude_uv','latency_ms','tR_ms','explained_var','p_adj'}, fieldnames(M));
     error('ieeglab_plot_ccep_matrix:badMetric', ...

@@ -207,9 +207,19 @@
   (`ieeglab_apply_montage`): a NaN in one contact made the same samples NaN in
   every bipolar or custom channel. It now stays in the channels that use that
   contact.
-- **Results of the old reference stayed on the dataset** after a common
-  average, CARLA or ICA re-reference (`pop_ieeglab_reref`); they are now
-  removed, as after a montage.
+- **Results of the old data stayed on the dataset after the data changed**
+  (#24) and were drawn as current: after a common average, CARLA or ICA
+  re-reference, and after any preprocessing step (CCEP statistics and matrix,
+  spectra, contrasts, phase, profile curves, ASCENT measures). Every iEEGLAB step
+  that changes the data, from the menu or a script, now removes them and names
+  them in the command window, unless `verbose` is off (`ieeglab_clear_results`).
+  Steps that are skipped or find their epochs, baseline or blanking already done,
+  and removing contacts alone, keep them; an ASCENT map can still be drawn for the
+  contacts that are left. After a step of EEGLAB itself
+  (*Tools > Re-reference the data*, a filter, epochs rejected by hand), they are
+  no longer drawn, exported or built upon, and a message says so
+  (`ieeglab_check_results`). An ASCENT map takes each contact's value by its label:
+  with contacts removed and others added, values went to the wrong contacts.
 
 ### Validation
 

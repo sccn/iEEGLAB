@@ -53,6 +53,7 @@ n1Names  = {'n1_window','baseline','method','n_perm','threshold','alpha','correc
             'polarity','min_baseline_sd','peak_from','seed'};
 crpNames = {'crp_window','alpha','correct','min_trials','exclude_stim','n_perm','crp_test','correct_scope','seed'};
 
+EEG = ieeglab_check_results(EEG);
 switch src
     case 'n1'
         have = isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'n1') && ...
@@ -133,6 +134,7 @@ M.source        = src;
 M.source_opt    = srcOpt;
 M.source_height = height(T);
 
+EEG = ieeglab_check_results(EEG, 'store');
 EEG.ieeglab.ccep_matrix = M;
 
 if opt.verbose
