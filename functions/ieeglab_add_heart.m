@@ -28,6 +28,8 @@ function EEG = ieeglab_add_heart(EEG, verbose)
 % the recording), the rounding of the resampler can hide a cut shorter than two
 % samples at the new rate: the heartbeats are then off by less than one sample
 % (three samples and 1.5 when the data were resampled in two or three steps).
+% EEGLAB itself deletes the event of a cut or a pause shorter than one sample at
+% the new rate when it is the first event of the dataset.
 % Data downsampled and brought back to the recording's own rate hide a cut
 % shorter than two samples of the lowest rate, even with its event.
 %

@@ -212,7 +212,9 @@ tc.verifyError(@() ieeglab_add_heart(R, false), 'ieeglab_add_heart:cut');
 R.event = [];
 tc.verifyError(@() ieeglab_add_heart(R, false), 'ieeglab_add_heart:length');
 % a cut that the rounding of the resampler hides: only its boundary event tells
-[~, R] = evalc('pop_resample(eeg_eegrej(I, [20001 20003]), 512)');
+% (EEGLAB deletes one shorter than a sample when it is the first event)
+S = I; S.event = struct('type', 'stim', 'latency', 1000, 'duration', 0);
+[~, R] = evalc('pop_resample(eeg_eegrej(eeg_checkset(S, ''eventconsistency''), [20001 20003]), 512)');
 tc.assertEqual(R.pnts, ceil(n / 4));
 tc.verifyError(@() ieeglab_add_heart(R, false), 'ieeglab_add_heart:cut');
 % more data than were imported
@@ -234,8 +236,7 @@ f = local_heart_recording(tc, 'tsvbreaks', fs, n, tsv);
 [~, I] = evalc('ieeglab_import(f)');
 [~, I] = evalc('ieeglab_load(I, struct(''event_field'', ''trial_type''))');
 tc.assertEqual(nnz(strcmp({I.event.type}, 'boundary')), numel(at));
-f = local_heart_recording(tc, 'vhdrbreaks', fs, n, at);
-[~, V] = evalc('ieeglab_import(f)');
+V = local_with_pauses(tc, 'vhdrbreaks', fs, n, at);
 tc.assertGreaterThanOrEqual(nnz(strcmp({V.event.type}, 'boundary')), numel(at));
 for D = {I, V}
     local_verify_aligned(tc, D{1});
@@ -286,18 +287,20 @@ for rate = [1000 512 500 256 200]
     tc.verifyEqual(double(A.data(2, 1:m)), double(A.data(1, 1:m)), 'AbsTol', 1e-3, sprintf('%g Hz', rate));
 end
 % the same in an EDF+ file: annotations of zero duration (EEGLAB's reader drops the first two itself)
-d = fullfile(tc.TestData.tmp, 'edfplus'); mkdir(d); f = fullfile(d, 'sub-01_task-rest_ieeg.edf');
-rng(3); x = round(filter(1, [1 -0.95], 20 * randn(1, 30 * 1024)));             % simulated, as in local_heart_recording
-local_edfplus(f, [x; round(50 * randn(1, numel(x))); x], 1024, {'G1', 'G2', 'EKG1'}, [2.3 5.1 9.7 20.2], 'boundary', 25.5);
-local_write(fullfile(d, 'sub-01_task-rest_channels.tsv'), sprintf('name\ttype\nG1\tECOG\nG2\tECOG\nEKG1\tECG\n'));
-[~, L] = evalc('ieeglab_import(f)');
-has = nnz(strcmp({L.event.type}, 'boundary')); tc.verifyGreaterThan(has, 1);
-[~, G] = evalc('eeg_checkset(eeg_checkset(L, ''eventconsistency''), ''eventconsistency'')');
-tc.verifyEqual(nnz(strcmp({G.event.type}, 'boundary')), has);
-for rate = [512 500 200]
-    [~, R] = evalc('pop_resample(G, rate)');
-    A = ieeglab_add_heart(R, false); m = A.pnts - 2;
-    tc.verifyEqual(double(A.data(3, 1:m)), double(A.data(1, 1:m)), 'AbsTol', 1e-3, sprintf('EDF+, %g Hz', rate));
+if exist('pop_biosig', 'file') == 2 && exist('sopen', 'file') == 2
+    d = fullfile(tc.TestData.tmp, 'edfplus'); mkdir(d); f = fullfile(d, 'sub-01_task-rest_ieeg.edf');
+    rng(3); x = round(filter(1, [1 -0.95], 20 * randn(1, 30 * 1024)));             % simulated, as in local_heart_recording
+    local_edfplus(f, [x; round(50 * randn(1, numel(x))); x], 1024, {'G1', 'G2', 'EKG1'}, [2.3 5.1 9.7 20.2], 'boundary', 25.5);
+    local_write(fullfile(d, 'sub-01_task-rest_channels.tsv'), sprintf('name\ttype\nG1\tECOG\nG2\tECOG\nEKG1\tECG\n'));
+    [~, L] = evalc('ieeglab_import(f)');
+    has = nnz(strcmp({L.event.type}, 'boundary')); tc.verifyGreaterThan(has, 1);
+    [~, G] = evalc('eeg_checkset(eeg_checkset(L, ''eventconsistency''), ''eventconsistency'')');
+    tc.verifyEqual(nnz(strcmp({G.event.type}, 'boundary')), has);
+    for rate = [512 500 200]
+        [~, R] = evalc('pop_resample(G, rate)');
+        A = ieeglab_add_heart(R, false); m = A.pnts - 2;
+        tc.verifyEqual(double(A.data(3, 1:m)), double(A.data(1, 1:m)), 'AbsTol', 1e-3, sprintf('EDF+, %g Hz', rate));
+    end
 end
 % a boundary event added by hand to data that are whole
 for len = [NaN 100]
@@ -305,7 +308,7 @@ for len = [NaN 100]
     local_verify_aligned(tc, E);
 end
 % a break with a duration of its own, as an EDF+ annotation has one, and a cut as long
-E = V; E.event = struct('type', 'boundary', 'latency', 20001, 'duration', 3);
+E = V; E.event = struct('type', {'stim', 'boundary'}, 'latency', {1000, 20001}, 'duration', {0, 3});
 E = ieeglab_heart_breaks(E);
 [~, R] = evalc('pop_resample(E, 256)');
 local_verify_aligned(tc, R);
@@ -319,8 +322,7 @@ function test_heart_refused_after_a_cut_over_a_pause(tc)
 % pauses can make up for the cut.
 fs = 2048; n = 120 * fs + 5;
 rng(11); at = 4000 + cumsum(randi([4000 12000], 1, 27));      % first sample after each pause
-f = local_heart_recording(tc, 'pauses', fs, n, at);
-[~, V] = evalc('ieeglab_import(f)');
+V = local_with_pauses(tc, 'pauses', fs, n, at);
 [~, R] = evalc('pop_resample(V, 256)');
 local_verify_aligned(tc, R);
 hidden = 0;
@@ -395,6 +397,20 @@ E = eeg_checkset(E);
 evalc('pop_saveset(E, ''filename'', ''sub-01_task-rest_ieeg.set'', ''filepath'', d)');
 f = fullfile(d, 'sub-01_task-rest_ieeg.set');
 if ~isempty(breaks), local_write(fullfile(d, 'sub-01_task-rest_events.tsv'), breaks); end
+end
+
+function EEG = local_with_pauses(tc, name, fs, n, at)
+% The recording above as a BrainVision file with pauses, imported. Without the bva-io
+% plugin: a .set file with the same events (breaks without a duration)
+if exist('pop_loadbv', 'file') == 2
+    f = local_heart_recording(tc, name, fs, n, at);
+    [~, EEG] = evalc('ieeglab_import(f)');
+    return
+end
+f = local_heart_recording(tc, name, fs, n, '');
+[~, EEG] = evalc('ieeglab_import(f)');
+EEG.event = struct('type', 'boundary', 'latency', num2cell([1 at]), 'duration', NaN);
+EEG = ieeglab_heart_breaks(eeg_checkset(EEG, 'eventconsistency'));
 end
 
 function local_edfplus(f, X, fs, labels, at, name, other)
