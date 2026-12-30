@@ -105,9 +105,9 @@ for c = 1:size(cases, 1)
     tc.verifyEqual(height(L.ieeglab.opt.events), 0, msg);
     tc.verifyEqual(L.data, E.data, msg);
     tc.verifyEqual(ieeglab_detect_mode(L), 'continuous', msg);
-    % the breaks of the data (as BrainVision files give them) stay, at their place,
+    % the breaks of the data (as EEGLAB marks a cut) stay, at their place,
     % also after a second load, and when a type of event is asked for
-    B = E; B.event = struct('type', 'boundary', 'latency', {400.5, 1000.5, 1500.5}, 'duration', NaN);
+    B = E; B.event = struct('type', 'boundary', 'latency', {400.5, 1000.5, 1500.5}, 'duration', 100);
     [~, L] = evalc('ieeglab_load(B, struct())');
     [~, L2] = evalc('ieeglab_load(L, struct())');
     [~, L3] = evalc('ieeglab_load(B, struct(''event_to_keep'', {{''LA1-LA2''}}))');
@@ -127,7 +127,7 @@ local_write(g, sprintf('onset\ttrial_type\n5\tn/a\n50\tsleep\n'));
 [~, E] = evalc('ieeglab_import(f, ''time_range'', [0 10])');
 [~, L] = evalc('ieeglab_load(E, struct(''events_tsv'', g))');
 tc.verifyEmpty(L.event);
-E.event = struct('type', 'boundary', 'latency', {400.5, 1000.5}, 'duration', NaN);
+E.event = struct('type', 'boundary', 'latency', {400.5, 1000.5}, 'duration', 100);
 [~, L] = evalc('ieeglab_load(E, struct(''events_tsv'', g))');
 tc.verifyEqual([L.event.latency], [400.5 1000.5]);
 % the same rows are placed with a column that has values
