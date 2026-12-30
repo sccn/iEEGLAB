@@ -71,6 +71,76 @@ tc.verifyEqual(numel(L.event), nnz(in));
 tc.verifyEqual(([L.event.latency] - 1) / L.srate, ev.onset(in)' - 30, 'AbsTol', 0.5 / L.srate);
 end
 
+function test_stretch_without_events(tc)
+% A stretch of the recording where no event can be placed loads as continuous
+% data: either no row of events.tsv falls in it, or the rows that do have no
+% value in the event column (one such row stopped ieeglab_load). The breaks of
+% the data are kept. Simulated signals.
+fs = 200; n = 60 * fs;
+d = fullfile(tc.TestData.tmp, 'noevents'); mkdir(d);
+S = eeg_emptyset();
+S.data = single([sin(2 * pi * 7 * (0:n-1) / fs); cos(2 * pi * 11 * (0:n-1) / fs)]);
+S.nbchan = 2; S.pnts = n; S.trials = 1; S.srate = fs; S.xmin = 0;
+S.chanlocs = struct('labels', {'LA1', 'LA2'});
+S = eeg_checkset(S);
+evalc('pop_saveset(S, ''filename'', ''sub-01_task-sim_ieeg.set'', ''filepath'', d)');
+local_write(fullfile(d, 'sub-01_task-sim_channels.tsv'), sprintf('name\ttype\nLA1\tSEEG\nLA2\tSEEG\n'));
+local_write(fullfile(d, 'sub-01_task-sim_electrodes.tsv'), sprintf('name\tx\ty\tz\nLA1\t1\t0\t0\nLA2\t2\t0\t0\n'));
+local_write(fullfile(d, 'sub-01_task-sim_events.tsv'), ...
+    ['onset' 9 'duration' 9 'trial_type' 9 'electrical_stimulation_site' 10 ...
+     '5' 9 '2' 9 'sleep' 9 'n/a' 10 ...
+     '25' 9 '2' 9 'sleep' 9 'n/a' 10 '28' 9 '2' 9 'sleep' 9 'n/a' 10 ...
+     '50' 9 '0' 9 'stim' 9 'LA1-LA2' 10]);
+f = fullfile(d, 'sub-01_task-sim_ieeg.set');
+% stretch, rows of events.tsv in it, what the command window says
+cases = {[0 10],  1, 'No event placed: no event in these data has a value in column "electrical_stimulation_site"'
+         [20 30], 2, 'No event placed: no event in these data has a value in column "electrical_stimulation_site"'
+         [10 20], 0, '0 of 4 events fall in it'};
+for c = 1:size(cases, 1)
+    [~, E] = evalc('ieeglab_import(f, ''time_range'', cases{c, 1})');
+    msg = sprintf('%d row(s) in the stretch', cases{c, 2});
+    [out, L] = evalc('ieeglab_load(E, struct())');
+    tc.verifySubstring(regexprep(out, '\s+', ' '), cases{c, 3}, msg);
+    tc.verifyEmpty(L.event, msg);
+    tc.verifyEqual(height(L.ieeglab.opt.events), 0, msg);
+    tc.verifyEqual(L.data, E.data, msg);
+    tc.verifyEqual(ieeglab_detect_mode(L), 'continuous', msg);
+    % the breaks of the data (as EEGLAB marks a cut) stay, at their place,
+    % also after a second load, and when a type of event is asked for
+    B = E; B.event = struct('type', 'boundary', 'latency', {400.5, 1000.5, 1500.5}, 'duration', 100);
+    [~, L] = evalc('ieeglab_load(B, struct())');
+    [~, L2] = evalc('ieeglab_load(L, struct())');
+    [~, L3] = evalc('ieeglab_load(B, struct(''event_to_keep'', {{''LA1-LA2''}}))');
+    for X = {L, L2, L3}
+        tc.verifyEqual({X{1}.event.type}, repmat({'boundary'}, 1, 3), msg);
+        tc.verifyEqual([X{1}.event.latency], [400.5 1000.5 1500.5], msg);
+        tc.verifyEqual(height(X{1}.ieeglab.opt.events), 0, msg);
+    end
+    % the next step says that there are no events, and goes on
+    opt = struct('apply_epoch', true, 'plot', false);
+    P = tc.verifyWarning(@() local_quiet_preprocess(L, opt), 'ieeglab_preprocess:continuousMode', msg);
+    tc.verifyEqual(P.trials, 1, msg);
+end
+% one row without a value, in a file without a duration column
+g = fullfile(d, 'noduration.tsv');
+local_write(g, sprintf('onset\ttrial_type\n5\tn/a\n50\tsleep\n'));
+[~, E] = evalc('ieeglab_import(f, ''time_range'', [0 10])');
+[~, L] = evalc('ieeglab_load(E, struct(''events_tsv'', g))');
+tc.verifyEmpty(L.event);
+E.event = struct('type', 'boundary', 'latency', {400.5, 1000.5}, 'duration', 100);
+[~, L] = evalc('ieeglab_load(E, struct(''events_tsv'', g))');
+tc.verifyEqual([L.event.latency], [400.5 1000.5]);
+% the same rows are placed with a column that has values
+[~, E] = evalc('ieeglab_import(f, ''time_range'', [20 30])');
+[~, L] = evalc('ieeglab_load(E, struct(''event_field'', ''trial_type''))');
+tc.verifyEqual({L.event.type}, {'sleep', 'sleep'});
+tc.verifyEqual([L.event.latency], [5 8] * fs + 1);
+end
+
+function EEG = local_quiet_preprocess(EEG, opt)
+[~, EEG] = evalc('ieeglab_preprocess(EEG, opt)');
+end
+
 function test_channel_types_and_labels(tc)
 % Brain channels only by default; 'all' and explicit labels otherwise.
 d = fullfile(tc.TestData.tmp, 'types'); copyfile(tc.TestData.dir, d);

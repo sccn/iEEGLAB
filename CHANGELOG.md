@@ -192,6 +192,15 @@
   Nihon Kohden EDF files) now match `G1` in channels.tsv, so the channel types
   apply (before, every channel was read, ECG and DC channels included).
 
+- **A recording without events to place stopped the load** (`ieeglab_load`; #29):
+  when a single event was left, for example in the stretch read with
+  `time_range`, and it had no value in the event column (a sleep stage where
+  the column holds stimulation sites, as in OpenNeuro ds003848), the load ended
+  with an error on array dimensions. The dataset now loads as continuous data,
+  with its boundary events, and the command window says that no event was placed
+  and how to choose another column. Asking for some types of events
+  (`event_to_keep`) no longer stops the load when only boundary events are left.
+
 - **Channels whose names differ by a leading zero** (`ieeglab_import`): when a
   recording names a contact G1 and its `channels.tsv` names it G01 (OpenNeuro
   ds004194), the contact was not found and was dropped without a word: 39 of
