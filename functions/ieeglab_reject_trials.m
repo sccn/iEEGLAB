@@ -26,7 +26,8 @@ function [EEG, T, com] = ieeglab_reject_trials(EEG, opt)
 %   .min_trials sites with fewer trials are not assessed (no stable median). Default 5.
 %   .action    'remove' (default) or 'mark'. 'mark' sets EEG.reject.rejmanual,
 %              EEGLAB's own trial-rejection field, so the flags show up in
-%              EEGLAB's rejection tools.
+%              EEGLAB's rejection tools. Removing trials also removes the
+%              results computed with them (ieeglab_clear_results).
 %   .verbose   default true
 %
 % Output T: one row per trial - trial, site, n_channels_over, frac_over,
@@ -115,6 +116,7 @@ if any(bad)
     else
         EEG = pop_select(EEG, 'notrial', find(bad));
         EEG.ieeglab.rejected_trials = T;   % indices refer to the trials before removal
+        EEG = ieeglab_clear_results(EEG, opt.verbose);
     end
 end
 com = sprintf('EEG = ieeglab_reject_trials(EEG, struct(''z'',%g,''frac'',%g,''action'',''%s''));', ...

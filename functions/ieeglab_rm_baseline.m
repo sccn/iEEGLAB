@@ -11,7 +11,8 @@ function EEG = ieeglab_rm_baseline(EEG)
 %       baseline_mode       : 'subtract' (the only mode; see below)
 %
 % Output:
-%   EEG.data (baseline-corrected)
+%   EEG.data (baseline-corrected). Results computed before are removed
+%   (ieeglab_clear_results), unless this baseline was already removed.
 
 % ---------- sanity ----------
 assert(isfield(EEG,'data') && ~isempty(EEG.data), 'EEG.data is empty.');
@@ -23,7 +24,7 @@ assert(isfield(EEG,'times') && numel(EEG.times)==T, ...
     'EEG.times must exist and match the time dimension of EEG.data.');
 
 % ---------- options from GUI ----------
-opt = struct('baseline_method','median', 'baseline_period',[-500 -50], 'baseline_mode','subtract');
+opt = struct('baseline_method','median', 'baseline_period',[-500 -50], 'baseline_mode','subtract', 'verbose',true);
 if isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'opt') && isstruct(EEG.ieeglab.opt)
     f = EEG.ieeglab.opt;
     if isfield(f,'baseline_method') && ~isempty(f.baseline_method)
@@ -34,6 +35,9 @@ if isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'opt') && isstruct(EEG.ieeglab.
     end
     if isfield(f,'baseline_mode') && ~isempty(f.baseline_mode)
         opt.baseline_mode = f.baseline_mode;
+    end
+    if isfield(f,'verbose') && ~isempty(f.verbose)
+        opt.verbose = f.verbose;
     end
 end
 
@@ -175,5 +179,10 @@ switch method
 end
 
 % ---------- write back ----------
+% Applied again to data that had it removed (pop_ieeglab_reref after a reference
+% that changed nothing), the baseline is zero up to the rounding of single
+% precision: the results still describe the data. A NaN baseline is a change.
+already = all(abs(bsl_vals) <= 8 * eps(single(max(abs(X), [], 2))), 'all');
 EEG.data = X;
+if ~already, EEG = ieeglab_clear_results(EEG, opt.verbose); end
 end

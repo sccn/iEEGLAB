@@ -95,6 +95,12 @@ function [EEG, com] = pop_ieeglab_reref(EEG, varargin)
 % The baseline is applied again after a montage too: a montage is linear, but
 % the default baseline is a median, and the median of a difference is not the
 % difference of the medians.
+%
+% Results computed on the data before the new reference (CCEP statistics and
+% matrix, spectra, contrasts, phase, profile curves, ASCENT measures) no longer
+% describe them and are removed, and named in the command window
+% (ieeglab_clear_results): run them again.
+%
 % The work is done by ieeglab_car, ieeglab_icaref, ieeglab_montage and
 % ieeglab_apply_montage.
 %
@@ -310,6 +316,7 @@ end
 
 % ---- run
 opt = prev;
+opt.verbose = true;             % a preprocessing run quietly does not make this one quiet
 opt.car_method  = g.method;
 opt.car_timewin = g.timewin;
 opt.car_sens    = logical(g.sensitive);
@@ -337,9 +344,6 @@ if hadBaseline
     % same window, method and mode as in preprocessing (read from EEG.ieeglab.opt)
     EEG = ieeglab_rm_baseline(EEG);
 end
-% results computed on the data before this reference no longer describe them
-stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase', 'contrast'});
-if ~isempty(stale), EEG.ieeglab = rmfield(EEG.ieeglab, stale); end
 EEG = eeg_checkset(EEG);
 
 args = {'''method''', ['''' g.method '''']};

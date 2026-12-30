@@ -80,7 +80,7 @@ if doStats
     if ~askedTrials, S = rmfield(S, intersect(fieldnames(S), {'trials', 'trials_freqs'})); end
     local_report(S.stats);
 end
-if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
+EEG = ieeglab_check_results(EEG, 'store');
 EEG.ieeglab.spectral = S;
 if doPlot
     ieeglab_plot_spectral(EEG, S, 'channel', channel);

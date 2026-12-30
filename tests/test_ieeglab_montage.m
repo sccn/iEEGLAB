@@ -58,9 +58,11 @@ for m = {'bipolar', 'laplacian'}
     tc.verifyError(@() ieeglab_montage(D, m{1}), 'ieeglab_montage:duplicateContacts');
 end
 % results computed on the old channels do not stay
-EEG.ieeglab = struct('bpc', 1, 'phase', 2, 'opt', 3);
+EEG.ieeglab = struct('bpc', 1, 'phase', 2, 'opt', 3, 'ascent', 4, 'baseline_not_flat', 5);
+EEG.ascent = struct('FuzzEn', 1);
 [~, N] = evalc('ieeglab_apply_montage(EEG, ieeglab_montage(EEG, ''laplacian''))');
-tc.verifyFalse(any(isfield(N.ieeglab, {'bpc', 'phase'})));
+tc.verifyFalse(any(isfield(N.ieeglab, {'bpc', 'phase', 'ascent', 'baseline_not_flat'})));
+tc.verifyTrue(isempty(N.ascent), 'The values in ASCENT''s own field are those of the old channels.');
 tc.verifyTrue(isfield(N.ieeglab, 'opt'));
 end
 

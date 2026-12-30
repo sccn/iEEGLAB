@@ -30,7 +30,8 @@ function [EEG, info] = ieeglab_blank_stim(EEG, opt)
 % Blanking is destructive by design - the samples inside the window carry no
 % recoverable neural signal, only the stimulus. Any analysis window should
 % start after blank_window(2); the CRP and N1 defaults (15 ms and 10 ms) are
-% chosen with that in mind.
+% chosen with that in mind. Results computed before blanking are removed
+% (ieeglab_clear_results).
 %
 % Cedric Cannard, iEEGLAB, 2026
 
@@ -149,11 +150,13 @@ for e = 1:numel(lat)
 end
 
 if was2D, X = reshape(X, C, T); end
+changed = nBlank > 0 && ~isequaln(X, EEG.data);     % false when already blanked the same way
 EEG.data = X;
 info.n_blanked = nBlank;
 info.skipped   = nSkip;
 
 EEG.ieeglab.blank = info;
+if changed, EEG = ieeglab_clear_results(EEG, opt.verbose); end
 
 if opt.verbose
     fprintf('[blank] Replaced %g ms (%d samples) around %d stimulation event(s) using %s interpolation.\n', ...

@@ -182,6 +182,15 @@ except inside the blanked artifact window (its default interpolation is not
 linear) and for the line-noise fit, which estimates the mains frequency from
 all channels together.
 
+Results computed on a dataset (CCEP statistics and matrix, spectra, contrasts,
+phase, profile curves, ASCENT measures) describe its data as they were: every
+iEEGLAB step that changes the data (reference, filter, blanking, resampling,
+epochs, baseline, trials left out), from the menu or a script, removes them and
+names them in the command window (unless `verbose` is off). Run the analysis
+again. Removing contacts alone keeps them. EEGLAB's own steps (e.g. *Tools >
+Re-reference the data*) leave them in the dataset, but iEEGLAB sees that the data
+changed since: it no longer draws, exports or builds on them, and says so.
+
 *Bipolar* in *iEEGLAB > iEEG re-referencing* subtracts from each contact the next
 one on its lead (`RA1-RA2` = RA1 - RA2), as FieldTrip does for depth electrodes
 (Stolk et al., 2018); A'1 is on lead A', not A. Bad contacts are not paired, a

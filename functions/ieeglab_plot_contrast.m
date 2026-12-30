@@ -31,6 +31,7 @@ function info = ieeglab_plot_contrast(EEG, S, varargin)
 %
 % Cedric Cannard, iEEGLAB, 2026
 
+ieeglab_check_results(EEG, S);
 p = inputParser;
 p.addParameter('channel', []);
 p.addParameter('brain', true);

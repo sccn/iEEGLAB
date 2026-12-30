@@ -172,7 +172,7 @@ else
     R.value(idx) = v(:, 1);
     R.unit = measure;
 end
-if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
+EEG = ieeglab_check_results(EEG, 'store');
 if ~isfield(EEG.ieeglab, 'ascent') || ~isstruct(EEG.ieeglab.ascent), EEG.ieeglab.ascent = struct(); end
 EEG.ieeglab.ascent.(measure) = R;
 end

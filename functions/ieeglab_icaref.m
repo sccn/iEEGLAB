@@ -21,7 +21,8 @@ function [EEG, info] = ieeglab_icaref(EEG, opt)
 %      "broad": the reference and other shared signals. They are discarded;
 %   4. the local components are projected back to the contacts.
 % The result keeps the channel representation; its rank drops by the number of
-% broad components.
+% broad components. Results computed before are removed (ieeglab_clear_results),
+% unless every component is broad: the data are then returned unchanged.
 %
 % The projection mixes all contacts, so on CCEP epochs the stimulated contacts
 % would carry their artifact into every other contact. In the epochs of each
@@ -297,6 +298,7 @@ info = struct('method', 'ica', 'rank', r, 'estimated_rank', estRank, 'n_componen
     'fit_window_ms', opt.fit_window, 'fit_highpass', opt.fit_highpass, 'reproducible', opt.reproducible);
 if ~isfield(EEG, 'ieeglab'), EEG.ieeglab = struct(); end
 EEG.ieeglab.car = info;
+if ~keepAll, EEG = ieeglab_clear_results(EEG, opt.verbose); end   % computed before this reference
 if opt.verbose
     fprintf(['[ICA ref] %d good contacts, rank %d (estimated %d); %d of %d components broad ' ...
         '(p > %g) removed; fit on %g to %g ms%s.\n'], nGood, r, estRank, nnz(broad), r, opt.p_broad, opt.fit_window, ...

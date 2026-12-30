@@ -22,6 +22,7 @@ function fig = ieeglab_plot_ascent(EEG, measure, varargin)
 %
 % Cedric Cannard, iEEGLAB, 2026
 
+EEG = ieeglab_check_results(EEG);
 if ~isfield(EEG, 'ieeglab') || ~isfield(EEG.ieeglab, 'ascent') || isempty(fieldnames(EEG.ieeglab.ascent))
     error('ieeglab_plot_ascent:none', 'No ASCENT result in EEG.ieeglab.ascent: run ieeglab_ascent first.');
 end
@@ -47,8 +48,20 @@ else
     v = R.(what); lab = strrep(what, '_', ' ');
 end
 v = double(v(:));
+now = cellfun(@(c) char(string(c)), {EEG.chanlocs.labels}, 'UniformOutput', false);
+if isfield(R, 'labels') && ~isequal(now(:), R.labels(:))       % contacts removed, added or moved since: by label
+    [there, at] = ismember(now, R.labels);
+    if any(there) && numel(unique(R.labels)) == numel(R.labels) && numel(unique(at(there))) == nnz(there)
+        w = nan(EEG.nbchan, 1); w(there) = v(at(there)); v = w;
+        if isfield(R, 'psd'), R.psd = R.psd(ismember(find(R.computed), at), :); end
+        if ~all(there), fprintf('[ascent] No %s result for %s.\n', measure, strjoin(now(~there), ', ')); end
+    elseif any(there)
+        v = [];                                                % a label is there twice: whose value?
+    end
+end
 if numel(v) ~= EEG.nbchan
-    error('ieeglab_plot_ascent:channels', 'The result has %d contacts, the dataset %d: recompute it.', numel(v), EEG.nbchan);
+    error('ieeglab_plot_ascent:channels', 'The contacts of the result (%d) are not those of the dataset (%d): recompute it.', ...
+        numel(R.value), EEG.nbchan);
 end
 ttl = sprintf('%s (ASCENT %s), %d contacts', measure, R.ascent_version, nnz(isfinite(v)));
 if ~strcmp(lab, measure), ttl = sprintf('%s: %s', ttl, lab); end
@@ -69,7 +82,7 @@ ok = find(isfinite(v))';
 ok = ok(o);
 soz = false(1, EEG.nbchan);
 if isfield(EEG.chanlocs, 'clinical_zone')
-    z = lower(string(cellfun(@(c) char(string(c)), {EEG.chanlocs.clinical_zone}, 'UniformOutput', false)));
+    z = lower(string(cellfun(@(c) char(strjoin(string(c))), {EEG.chanlocs.clinical_zone}, 'UniformOutput', false)));
     soz = contains(z, "soz") | contains(z, "seizure");
 end
 isAp = strcmp(measure, 'Aperiodic') && isfield(R, 'psd');

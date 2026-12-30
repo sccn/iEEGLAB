@@ -227,6 +227,7 @@ for g = 1:numel(uSites)
     end
 end
 
+EEG = ieeglab_check_results(EEG, 'store');
 % Results derived from an older N1 table are no longer valid
 if isfield(EEG,'ieeglab') && isfield(EEG.ieeglab,'ccep_matrix') && ~isempty(EEG.ieeglab.ccep_matrix) ...
         && isfield(EEG.ieeglab.ccep_matrix,'source') && strcmp(EEG.ieeglab.ccep_matrix.source, 'n1')

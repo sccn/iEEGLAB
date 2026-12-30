@@ -39,6 +39,10 @@ function [EEG, com] = ieeglab_preprocess(EEG, opt)
 % saved switch never re-applies its step - calling ieeglab_preprocess again to
 % change the baseline does not high-pass or re-reference the data a second time.
 %
+% When a step changes the data, the results computed on them before (spectra,
+% ASCENT measures, CCEP statistics, ...) are removed, and named in the command
+% window (ieeglab_clear_results). Removing contacts alone keeps them.
+%
 % The returned com (EEGLAB history) carries every option used, so it replays
 % the same run headlessly.
 %
@@ -266,6 +270,9 @@ do_ds = local_opt(opt,'apply_ds', isfield(opt,'downsample')) && ...
 % through a filter or the resampler (NaN would spread over the recording), so
 % the gap is bridged linearly for them and set back to NaN afterwards.
 % ------------------------------------------------------------------
+% A step that changes the data removes the results computed on them before
+% (ieeglab_clear_results): called here after EEGLAB's functions; iEEGLAB's own
+% (blanking, line noise, trials, reference, baseline) call it themselves.
 reNaN = false;
 if local_opt(opt,'apply_blank',false) && ~continuousMode
     if strcmp(ieeglab_detect_mode(EEG), 'ccep')
@@ -284,11 +291,13 @@ end
 if do_ds
     fprintf("Downsampling iEEG data to %g Hz... \n", opt.downsample)
     EEG = pop_resample(EEG, opt.downsample);
+    EEG = ieeglab_clear_results(EEG, opt.verbose);
 end
 
 % High-pass filter
 if doHP
     EEG = pop_eegfiltnew(EEG, 'locutoff', double(opt.highpass), 'usefftfilt', 1, 'minphase', minphase);
+    EEG = ieeglab_clear_results(EEG, opt.verbose);
 end
 
 % Line noise: sines fitted away from the pulses and subtracted (default), or a notch
@@ -305,6 +314,7 @@ elseif doNotch
         hi = min(nyq-1e-6, f0 + BW/2);
         if hi <= lo, continue; end
         EEG = pop_eegfiltnew(EEG,'locutoff',lo,'hicutoff',hi,'usefftfilt',1,'revfilt',1, 'minphase', minphase);
+        EEG = ieeglab_clear_results(EEG, opt.verbose);
     end
 end
 
@@ -313,6 +323,7 @@ if doLP
     lp = double(opt.lowpass);
     if isfinite(lp) && lp < EEG.srate/2
         EEG = pop_eegfiltnew(EEG,'hicutoff',lp,'usefftfilt',1, 'minphase', minphase);
+        EEG = ieeglab_clear_results(EEG, opt.verbose);
     end
 end
 
@@ -366,6 +377,7 @@ if local_opt(opt,'apply_epoch',false) && isfield(opt,'epoch_window') && ~continu
             % menu; iEEGLAB removes it itself (below). Its output is captured and shown
             % again without that one warning (and its "In ..." lines), and lastwarn is
             % put back, so a script checking for warnings does not see it either.
+            before = {EEG.data, EEG.xmin};
             [w0, w0id] = lastwarn;
             newname = 'iEEGLAB epochs';               % the recording's name stays in the dataset's
             if ~isempty(EEG.setname), newname = [regexprep(char(EEG.setname), ' epochs$', '') ' epochs']; end
@@ -389,6 +401,10 @@ if local_opt(opt,'apply_epoch',false) && isfield(opt,'epoch_window') && ~continu
             out = strjoin(lines(keep), newline);
             if ~isempty(strtrim(out)), fprintf('%s\n', strtrim(out)); end
             EEG = eeg_checkset(EEG);
+            if ~isequaln({EEG.data, EEG.xmin}, before)   % not the same epochs cut again
+                EEG = ieeglab_clear_results(EEG, opt.verbose);
+            end
+            clear before                                 % a copy of the data
         end
     end
 end

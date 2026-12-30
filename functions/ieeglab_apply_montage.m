@@ -22,12 +22,12 @@ function EEG = ieeglab_apply_montage(EEG, M, verbose)
 %            each channel are in EEG.ieeglab.montage)
 %   contacts the contacts it uses, positive first ('RA3, RA2, RA4')
 %
-% Results computed on the old channels (CCEP statistics, connectivity matrix,
-% spectra) and any ICA decomposition no longer describe the data and are
-% removed. EEG.ieeglab.montage keeps the montage, restricted to the contacts
-% used; stimulation sites resolve through chanlocs.contacts
-% (ieeglab_label_contacts), so a channel that uses a stimulated contact is
-% treated as stimulated, whatever its name.
+% Results computed on the old channels (ieeglab_clear_results: CCEP statistics,
+% connectivity matrix, spectra, ASCENT measures, ...) and any ICA decomposition
+% no longer describe the data and are removed. EEG.ieeglab.montage keeps the
+% montage, restricted to the contacts used; stimulation sites resolve through
+% chanlocs.contacts (ieeglab_label_contacts), so a channel that uses a
+% stimulated contact is treated as stimulated, whatever its name.
 %
 % Cedric Cannard, iEEGLAB, 2026
 
@@ -126,8 +126,7 @@ for f = {'icaweights', 'icasphere', 'icawinv', 'icachansind', 'icaact'}
     if isfield(EEG, f{1}), EEG.(f{1}) = []; end
 end
 if ~isfield(EEG, 'ieeglab') || ~isstruct(EEG.ieeglab), EEG.ieeglab = struct(); end
-stale = intersect(fieldnames(EEG.ieeglab), {'stats', 'n1', 'ccep_matrix', 'spectral', 'bpc', 'phase', 'contrast', 'baseline_not_flat'});
-if ~isempty(stale), EEG.ieeglab = rmfield(EEG.ieeglab, stale); end
+EEG = ieeglab_clear_results(EEG, verbose);
 
 M.labelold = cellstr(labels(inUse));
 M.labelnew = cellstr(newLabels)';
