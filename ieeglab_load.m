@@ -71,6 +71,7 @@ else
     end
 end
 if ~isfield(opt,'drop_bad_events') || isempty(opt.drop_bad_events), opt.drop_bad_events = true; end
+[~, EEG] = ieeglab_recording(EEG);     % kept before anything changes: a new dataset loses its file
 
 % ---------- electrodes ----------
 elecs = [];
@@ -317,7 +318,6 @@ end
 fns = fieldnames(opt);
 for k = 1:numel(fns), base.(fns{k}) = opt.(fns{k}); end
 EEG.ieeglab.opt = base;
-[~, EEG] = ieeglab_recording(EEG);     % kept while the file is known: a new dataset loses it
 EEG = eeg_checkset(EEG);
 
 applied = struct('elec_tsv', opt.elec_tsv, 'events_tsv', opt.events_tsv, 'channels_tsv', opt.channels_tsv, ...

@@ -326,6 +326,7 @@ EEG = eeg_checkset(EEG);
 if o.verbose
     fprintf('[import] Done in %.0f s. Next: iEEGLAB > Load electrode coordinates and events.\n', toc(t0));
 end
+[~, EEG] = ieeglab_recording(EEG);         % so that a merge, even renamed, is told from this recording
 
 args = {};
 if ~o.heart, args = [args {'heart', false}]; end

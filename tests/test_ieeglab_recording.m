@@ -152,6 +152,327 @@ txt = fileread(f{1}{1});
 tc.verifyFalse(contains(txt, 'S1'), 'The folder is not written in a file made to be shared.');
 end
 
+function test_exports_of_unknown_recordings_stay_apart(tc)
+% As EEGLAB's EDF import leaves a dataset: no file name, no subject, always the same name
+fmt = {{'tsv', 'json', 'mat'}, {'tsv'}, {'json'}, {'mat'}};
+for i = 1:numel(fmt)
+    d = fullfile(tc.TestData.tmp, sprintf('edf%d', i)); f = cell(1, 2); msg = f;
+    for k = [1 2 1 2]
+        E = local_edf(tc, k); o = struct('formats', {fmt{i}}); %#ok<NASGU>
+        [msg{k}, f{k}] = evalc('ieeglab_export(E, d, o)');
+    end
+    n = [f{:}]; tc.verifyNumElements(unique(n), 2 * numel(fmt{i}), strjoin(fmt{i}));
+    tc.verifyNumElements(dir(fullfile(d, '*_ieeglab.*')), numel(n), 'The same dataset again replaces its own files.');
+    tc.verifyTrue(all(contains(f{1}, [filesep 'EDF_file_'])) && all(contains(f{2}, [filesep 'EDF_file_2_'])));
+    tc.verifyFalse(contains(msg{1}, 'another recording'));
+    tc.verifySubstring(msg{2}, 'another recording');
+    tc.verifySubstring(msg{2}, 'EDF_file_2_*');
+    if any(strcmp(fmt{i}, 'tsv'))
+        for k = 1:2
+            T = readtable(f{k}{contains(f{k}, 'desc-channels')}, 'FileType', 'text', 'Delimiter', '\t');
+            tc.verifyEqual(height(T), local_edf(tc, k).nbchan);
+        end
+    end
+end
+end
+
+function test_tsv_files_of_other_recordings_are_not_replaced(tc)
+% Files of one name in two folders, and no json or mat to say whose results these are
+d = fullfile(tc.TestData.tmp, 'tsv'); f = cell(1, 2);
+for k = [1 2 1 2]
+    E = local_edf(tc, k); E.filename = 'data.set'; E.filepath = fullfile(d, sprintf('S%d', k));
+    [~, f{k}] = evalc('ieeglab_export(E, fullfile(d, ''out''), struct(''formats'', {{''tsv''}}))');
+end
+tc.verifyTrue(endsWith(f{1}{1}, [filesep 'data_desc-channels_ieeglab.tsv']));
+tc.verifyTrue(endsWith(f{2}{1}, [filesep 'data_2_desc-channels_ieeglab.tsv']));
+tc.verifyNumElements(dir(fullfile(d, 'out', '*.tsv')), 2);
+end
+
+function test_a_name_without_its_folder_is_not_an_identity(tc)
+% data.set, or ieeg/data.set, opened in the folder of each participant
+d = fullfile(tc.TestData.tmp, 'bare'); L = cell(2, 2); f = cell(1, 2);
+here = pwd; c = onCleanup(@() cd(here));
+for k = 1:2
+    p = fullfile(d, sprintf('S%d', k)); mkdir(fullfile(p, 'ieeg'));
+    E = local_edf(tc, 1); if k == 2, E.data = flip(E.data, 2); end
+    evalc('pop_saveset(E, ''filename'', ''data.set'', ''filepath'', fullfile(p, ''ieeg''))');
+    cd(p); [~, L{1, k}] = evalc('pop_loadset(''filename'', ''data.set'', ''filepath'', ''ieeg'')');
+    cd('ieeg'); [~, L{2, k}] = evalc('pop_loadset(''data.set'')');
+end
+for r = 1:2
+    for w = {pwd, fileparts(pwd), here}                % in the second participant's folders, then elsewhere
+        cd(w{1}); n = {ieeglab_recording(L{r, 1}).id, ieeglab_recording(L{r, 2}).id};
+        tc.verifyNotEqual(n{1}, n{2}, w{1});
+        tc.verifyEqual(n{1}, ieeglab_recording(local_edf(tc, 1)).id, 'The data decide.');
+    end
+    cd(fullfile(d, 'S2', 'ieeg'));
+end
+for k = [1 2 1 2], [~, f{k}] = evalc('ieeglab_export(L{2, k}, fullfile(d, ''out''), struct(''formats'', {{''json''}}))'); end
+tc.verifyNumElements(dir(fullfile(d, 'out', '*.json')), 2);
+tc.verifyTrue(endsWith(f{2}{1}, [filesep 'data_2_desc-pipeline_ieeglab.json']));
+end
+
+function test_files_of_an_older_version_and_of_a_moved_recording(tc)
+d = fullfile(tc.TestData.tmp, 'mixed'); E = local_edf(tc, 1); E.filename = 'data.set'; E.filepath = fullfile(d, 'S1');
+[~, f] = evalc('ieeglab_export(E, d)');
+tsv = f{contains(f, 'desc-channels')};
+local_write(tsv, regexprep(fileread(tsv), '\t[^\t\n]*(?=\n)', ''));       % json and mat name the recording, the tsv does not
+[msg, w] = evalc('ieeglab_export(E, d, struct(''overwrite'', false))');
+tc.verifySubstring(msg, 'do not all say which recording');
+tc.verifyTrue(all(contains(w, [filesep 'data_2_'])));
+[~, err] = evalc('local_error(@() ieeglab_export(E, d, struct(''overwrite'', false)))');
+tc.verifyEqual(err, 'ieeglab_export:exists', 'Refused from the second time.');
+E.filepath = fullfile(d, 'moved');
+msg = evalc('ieeglab_export(E, d);');
+tc.verifySubstring(msg, 'or from this one in another file or folder');
+% data left on disk: nothing to tell one from the other
+E.filename = ''; E.data = 'data.fdt'; F = E; F.nbchan = 3; F.chanlocs = F.chanlocs(1:3); o = struct('formats', {{'json'}}); %#ok<NASGU>
+[~, a] = evalc('ieeglab_export(E, d, o)'); [~, b] = evalc('ieeglab_export(F, d, o)');
+tc.verifyNotEqual(a, b);
+end
+
+function test_files_that_do_not_say_their_recording_are_kept(tc)
+% Written by iEEGLAB 1.3.1 or older, edited, or cut short
+old = {'EDF_file_desc-pipeline_ieeglab.json', '{"dataset": {"filename": "", "setname": "EDF file"}}'
+       'EDF_file_desc-pipeline_ieeglab.json', '{"dataset": {"recording_id": ""}}'
+       'EDF_file_desc-pipeline_ieeglab.json', '{"dataset": {'
+       'EDF_file_desc-channels_ieeglab.tsv',  sprintf('name\tx\nA1\t1\n')
+       'EDF_file_desc-channels_ieeglab.tsv',  ''
+       'EDF_file_desc-n1_ieeglab.tsv',        sprintf('site\nA1-A2\n')
+       'EDF_file_ieeglab.mat',                'not a mat file'};
+E = local_edf(tc, 1);
+for i = 1:size(old, 1)
+    d = fullfile(tc.TestData.tmp, sprintf('old%d', i)); mkdir(d); f = fullfile(d, old{i, 1}); local_write(f, old{i, 2});
+    for again = 1:2
+        [msg, w] = evalc('ieeglab_export(E, d)');
+        tc.verifyTrue(all(contains(w, [filesep 'EDF_file_2_'])), 'Not a third set the second time.');
+        tc.verifySubstring(msg, 'do not say which recording');
+        tc.verifyEqual(fileread(f), old{i, 2}, old{i, 1});
+    end
+end
+[msg, err] = evalc('local_error(@() ieeglab_export(E, d, struct(''overwrite'', false)))');
+tc.verifyEqual(err, 'ieeglab_export:exists', 'Its own files, _2, are there.');
+tc.verifyFalse(contains(msg, 'is written as'), 'Nothing was written.');
+[~, w] = evalc('ieeglab_export(E, d, struct(''prefix'', ''EDF_file''))');
+tc.verifyTrue(any(strcmp(w, f)), 'Replaced when asked.');
+end
+
+function test_identity_of_an_unknown_recording(tc)
+id = @(E) ieeglab_recording(E).id;
+E = local_edf(tc, 1);
+tc.verifyNotEmpty(id(E));
+tc.verifyEqual(id(local_edf(tc, 1)), id(E), 'Opened again.');
+% the same through the steps of iEEGLAB, whatever their settings
+o = struct('apply_epoch', true, 'epoch_window', [-500 1000], 'plot', false, 'verbose', false); %#ok<NASGU>
+L = tc.TestData.loaded{1};
+E.event = L.event; E.urevent = L.urevent;
+[~, A] = evalc('ieeglab_load(E, struct(''elec_tsv'', '''', ''events_tsv'', '''', ''channels_tsv'', '''', ''chan_list'', {{E.chanlocs(1:12).labels}}))');
+tc.verifyEqual(A.nbchan, 12);
+tc.verifyEqual(id(A), id(E), 'Channels removed.');
+[~, A] = evalc('ieeglab_preprocess(local_new_dataset(A), o)');
+tc.verifyGreaterThan(A.trials, 1);
+tc.verifyEqual(id(local_new_dataset(A)), id(E), 'Epoched.');
+[~, A] = evalc('pop_ieeglab_reref(A, ''method'', ''car'')');
+tc.verifyEqual(id(A), id(E), 'Re-referenced.');
+C = E; C.event = []; C.urevent = [];                  % no stimulation: the average can be removed from continuous data
+[~, A] = evalc('pop_ieeglab_reref(C, ''method'', ''car'')');
+tc.verifyFalse(isequal(A.data, C.data));
+tc.verifyEqual(id(A), id(E), 'Re-referenced, the first step of iEEGLAB.');
+% the same montage, rate and length: another participant all the same
+B = E; B.data = flip(E.data, 2);
+tc.verifyNotEqual(id(B), id(E));
+B = E; B.data(2:end, :) = flip(E.data(2:end, :), 2); B.data(1, :) = 0; A = E; A.data(1, :) = 0;
+tc.verifyNotEqual(id(B), id(A), 'A flat channel first in both.');
+B = E; B.data = complex(E.data, 1); tc.verifyNotEmpty(id(B), 'Complex data.');
+% saved in a file since: named and told apart by it
+A.ieeglab.recording = struct('file', '', 'setname', '', 'seconds', 1, 'id', 'x', 'merged', false);
+A.filename = 'p1.set'; A.filepath = tc.TestData.tmp; B = A; B.filename = 'p2.set';
+tc.verifyNotEqual(id(A), id(B));
+tc.verifyFalse(ieeglab_recording(A).merged);
+end
+
+function test_identity_of_a_merge(tc)
+% Runs 1 and 2, or 1 and 3: EEGLAB gives both the name 'Merged datasets' and what run 1 knew
+for E = {tc.TestData.loaded{1}, local_edf(tc, 1)}
+    [~, A] = ieeglab_recording(E{1}); B = A; B.data = flip(B.data, 2); %#ok<NASGU>
+    [~, M] = evalc('pop_mergeset(A, A)'); [~, N] = evalc('pop_mergeset(A, B)');
+    m = ieeglab_recording(M).id; n = ieeglab_recording(N).id;
+    tc.verifyNumElements(unique({ieeglab_recording(A).id, m, n}), 3);
+    [~, M] = ieeglab_recording(M); M.data = -M.data; M.setname = 'both runs';
+    tc.verifyEqual(ieeglab_recording(M).id, m, 'Kept from then on.');
+    tc.verifyTrue(ieeglab_recording(M).merged);
+end
+end
+
+function test_identity_of_a_merge_merged_again(tc)
+% Runs 1 and 2, seen by iEEGLAB, then run 3 or run 4: three datasets, not one
+o = struct('apply_epoch', true, 'epoch_window', [-500 1000], 'plot', false, 'verbose', false); %#ok<NASGU>
+known = tc.TestData.loaded{1}; edf = local_edf(tc, 1); edf.event = known.event; edf.urevent = known.urevent;
+for E = {known, edf}
+    X = {E{1}, E{1}, E{1}, E{1}}; X{2}.data = flip(X{1}.data, 2); X{3}.data = -X{1}.data; X{4}.data = -X{2}.data;
+    P = X;
+    for k = 1:4, [~, X{k}] = ieeglab_recording(X{k}); [~, P{k}] = evalc('ieeglab_preprocess(X{k}, o)'); end
+    tc.assertGreaterThan(P{1}.trials, 1);
+    for Y = {X, P}                                      % continuous, epoched
+        Z = Y{1};
+        [~, M] = evalc('pop_mergeset(Z{1}, Z{2})'); [~, M] = ieeglab_recording(M);
+        r = M.ieeglab.recording;
+        tc.verifyTrue(r.merged);
+        tc.verifyEqual([r.trials, r.seconds], [M.trials, M.pnts * M.trials / M.srate], 'AbsTol', 1e-9);
+        [~, M3] = evalc('pop_mergeset(M, Z{3})'); [~, M4] = evalc('pop_mergeset(M, Z{4})');
+        id = cellfun(@(D) ieeglab_recording(D).id, {Z{1}, M, M3, M4}, 'UniformOutput', false);
+        tc.verifyNumElements(unique(id), 4, strjoin(id));
+        [~, M3] = ieeglab_recording(M3); M3.setname = 'three runs';
+        tc.verifyEqual(ieeglab_recording(M3).id, id{3}, 'Kept until the next merge.');
+        [~, A] = evalc('pop_mergeset(Z{1}, Z{2})'); [~, B] = evalc('pop_mergeset(Z{1}, Z{3})');
+        A.setname = 'all runs'; B.setname = 'all runs';
+        tc.verifyNotEqual(ieeglab_recording(A).id, ieeglab_recording(B).id, 'Whatever their name.');
+    end
+end
+end
+
+function test_one_file_saved_over_by_the_next_participant(tc)
+% temp.set for all, opened by its full path: same name, montage, rate and length
+d = fullfile(tc.TestData.tmp, 'over'); mkdir(d); f = cell(1, 2); id = cell(2, 2);
+for k = [1 2 1 2]
+    E = local_edf(tc, 1); if k == 2, E.data = flip(E.data, 2); end
+    evalc('pop_saveset(E, ''filename'', ''temp.set'', ''filepath'', d)');
+    [~, E] = evalc('pop_loadset(''filename'', ''temp.set'', ''filepath'', d)');
+    [~, f{k}] = evalc('ieeglab_export(E, fullfile(d, ''out''), struct(''formats'', {{''json''}}))');
+    % read by ieeglab_import: the file's own bytes, whatever part is read or done with it
+    [~, A] = evalc('ieeglab_import(fullfile(d, ''temp.set''))');
+    [~, B] = evalc('ieeglab_import(fullfile(d, ''temp.set''), ''time_range'', [0 2], ''channels'', {E.chanlocs(1:3).labels})');
+    B.data = -B.data;
+    id(k, :) = {ieeglab_recording(A).id, ieeglab_recording(B).id};
+end
+tc.verifyTrue(endsWith(f{1}{1}, [filesep 'temp_desc-pipeline_ieeglab.json']), f{1}{1});
+tc.verifyTrue(endsWith(f{2}{1}, [filesep 'temp_2_desc-pipeline_ieeglab.json']), f{2}{1});
+tc.verifyNumElements(dir(fullfile(d, 'out', '*.json')), 2);
+tc.verifyEqual(id(:, 1), id(:, 2)); tc.verifyNotEqual(id{1, 1}, id{2, 1});
+end
+
+function test_steps_of_eeglab_keep_the_identity_of_a_file(tc)
+% A file opened by its full path tells its recording, whatever was done in memory
+d = fullfile(tc.TestData.tmp, 'steps'); mkdir(d); E = local_edf(tc, 1); %#ok<NASGU>
+evalc('pop_saveset(E, ''filename'', ''rec.set'', ''filepath'', d)');
+[~, E] = evalc('pop_loadset(''filename'', ''rec.set'', ''filepath'', d)');
+id = ieeglab_recording(E).id;
+[~, F] = evalc('pop_eegfiltnew(E, ''locutoff'', 1)');
+tc.verifyEqual(ieeglab_recording(F).id, id, 'Filtered.');
+[~, F] = evalc('pop_select(E, ''nochannel'', {E.chanlocs(1).labels})');
+tc.verifyEqual(ieeglab_recording(F).id, id, 'A contact removed.');
+M = E; M.data = [E.data E.data]; M.pnts = size(M.data, 2); M.setname = 'both';     % merged before iEEGLAB saw it
+M.event = struct('type', 'boundary', 'latency', E.pnts + 0.5, 'duration', NaN);
+tc.verifyNotEqual(ieeglab_recording(M).id, id, 'Merged.');
+for k = 2:3                                                % after EEGLAB's BIDS import, which gives the source file
+    M.data(:, E.pnts + 1:end) = E.data * k; M.BIDS.sourcefile = fullfile(d, 'rec.set'); u{k} = ieeglab_recording(M).id; %#ok<AGROW>
+end
+tc.verifyNumElements(unique([{id} u(2:3)]), 3, 'Runs 1 and 2 merged, 1 and 3, and run 1.');
+B = E; B.event = struct('type', 'boundary', 'latency', 1, 'duration', NaN);         % made from a BrainVision file
+[~, F] = evalc('pop_eegfiltnew(B, ''locutoff'', 1)');
+tc.verifyEqual(ieeglab_recording(B).id, id); tc.verifyEqual(ieeglab_recording(F).id, id);
+% epochs made continuous again: EEGLAB puts a boundary event between them
+[~, E] = ieeglab_recording(E);
+E.event = struct('type', 's', 'latency', num2cell(round(E.srate) * (1:3)), 'duration', 0);
+[~, P] = evalc('pop_epoch(eeg_checkset(E, ''eventconsistency''), {''s''}, [-0.2 0.5])');
+[~, P] = ieeglab_recording(P);
+[~, C] = evalc('eeg_epoch2continuous(P)');
+tc.assertEqual(nnz(strcmp({C.event.type}, 'boundary')), 2);
+R = ieeglab_recording(C); tc.verifyEqual(R.id, id); tc.verifyFalse(R.merged);
+[~, M] = evalc('pop_mergeset(C, C)'); M.setname = 'both';
+R = ieeglab_recording(M); tc.verifyNotEqual(R.id, id); tc.verifyTrue(R.merged);
+% a MEF3 recording is a folder: the names and sizes of its files
+s = fullfile(d, 'temp.mefd'); mkdir(fullfile(s, 'LA1.timd')); X = local_edf(tc, 1); X.BIDS.sourcefile = s;
+id = cell(1, 3); n = [100 120 100];
+for k = 1:3
+    local_write(fullfile(s, 'LA1.timd', 'LA1.tdat'), repmat('x', 1, n(k))); X.data = X.data * 2;
+    id{k} = ieeglab_recording(X).id;
+end
+tc.verifyEqual(id{1}, id{3}); tc.verifyNotEqual(id{1}, id{2});
+end
+
+function test_identity_of_a_merge_after_a_cut(tc)
+% Cut or epoched in EEGLAB after iEEGLAB saw it, then merged and renamed: no longer
+% than the recording was, but EEGLAB marks where it joined the two
+known = tc.TestData.loaded{1}; edf = local_edf(tc, 1); edf.event = known.event; edf.urevent = known.urevent;
+bare = local_edf(tc, 1); bare.event = []; bare.urevent = [];
+half = @(X) pop_select(X, 'point', [1 floor(X.pnts / 3)]);
+types = unique({known.event.type}); types = types(1:min(3, numel(types)));
+epo = @(X) pop_epoch(X, types, [-0.2 0.4]);
+for c = {known, half, 'cut'; edf, half, 'cut, no file'; bare, half, 'no events'; known, epo, 'epoched'; edf, epo, 'epoched, no file'}'
+    X = {c{1}, c{1}, c{1}}; X{2}.data = flip(c{1}.data, 2); X{3}.data = -c{1}.data;
+    P = X; g = c{2};
+    for k = 1:3, [~, X{k}] = ieeglab_recording(X{k}); [~, P{k}] = evalc('g(X{k})'); end
+    tc.verifyEqual(ieeglab_recording(P{1}).id, ieeglab_recording(X{1}).id, [c{3} ', before the merge.']);
+    tc.verifyFalse(ieeglab_recording(P{1}).merged, c{3});
+    [~, M] = evalc('pop_mergeset(P{1}, P{2})'); [~, N] = evalc('pop_mergeset(P{1}, P{3})');
+    M.setname = 'both runs'; N.setname = 'both runs';
+    tc.verifyLessThanOrEqual(M.pnts * M.trials, c{1}.pnts * max(1, 10 * (M.trials > 1)));
+    tc.verifyTrue(ieeglab_recording(M).merged, c{3});
+    id = {ieeglab_recording(X{1}).id, ieeglab_recording(M).id, ieeglab_recording(N).id};
+    tc.verifyNumElements(unique(id), 3, c{3});
+    [~, M] = ieeglab_recording(M); M.data = -M.data;
+    tc.verifyEqual(ieeglab_recording(M).id, id{2}, [c{3} ', kept from then on.']);
+end
+% pauses of the recording, rows of events.tsv and cuts are not merges
+[~, B] = evalc('pop_loadset(''filename'', [tc.TestData.names{1} ''_ieeg.set''], ''filepath'', fullfile(tc.TestData.root, ''tutorial'', ''seeg''))');
+B.event = struct('type', 'boundary', 'latency', 500.5, 'duration', NaN); B.urevent = [];
+[~, B] = ieeglab_recording(B); id = B.ieeglab.recording.id;
+[~, L] = evalc('ieeglab_load(B, struct(''event_field'', ''electrical_stimulation_site''))');
+[~, C] = evalc('eeg_eegrej(L, [100 200; 3000 3100])');
+tc.verifyEqual({ieeglab_recording(L).id, ieeglab_recording(C).id}, {id, id});
+tc.verifyFalse(ieeglab_recording(C).merged);
+end
+
+function test_downsampling_a_recording_with_breaks_keeps_its_identity(tc)
+% The resampler rounds every stretch between breaks up: the data get longer
+E = local_edf(tc, 1); n = E.pnts;
+E.event = struct('type', 'boundary', 'latency', num2cell(round(linspace(50, n - 50, 150)) + 0.5), 'duration', NaN); E.urevent = [];
+d = fullfile(tc.TestData.tmp, 'breaks'); o = struct('formats', {{'json'}}); %#ok<NASGU>
+[~, E] = ieeglab_recording(E); id = E.ieeglab.recording.id;
+for fs = [100 64]
+    [~, X] = evalc('pop_resample(E, fs)');
+    tc.assertGreaterThan(X.pnts / X.srate - n / E.srate, 0.1);
+    [R, X] = ieeglab_recording(X);
+    tc.verifyFalse(R.merged); tc.verifyEqual(R.id, id);
+    [~, f] = evalc('ieeglab_export(X, d, o)');
+    tc.verifyFalse(contains(f{1}, '_2_'), f{1});
+end
+[~, X] = evalc('ieeglab_preprocess(E, struct(''apply_ds'', true, ''downsample'', 100, ''plot'', false, ''verbose'', false))');
+tc.verifyEqual(ieeglab_recording(X).id, id); tc.verifyFalse(ieeglab_recording(X).merged);
+end
+
+function test_identity_of_merged_imports_renamed_at_once(tc)
+% No step of iEEGLAB between the import, the merge and the new name
+d = fullfile(tc.TestData.tmp, 'imports'); mkdir(d); X = cell(2, 3);
+for k = 1:3
+    E = local_edf(tc, 1); if k > 1, E.data = flip(E.data, k - 1) * k; end
+    f = sprintf('run%d.set', k); evalc('pop_saveset(E, ''filename'', f, ''filepath'', d)');
+    [~, X{1, k}] = evalc('ieeglab_import(fullfile(d, f))');
+    [~, X{2, k}] = evalc('pop_loadset(''filename'', f, ''filepath'', d)');
+end
+for r = 1:2
+    id = cell(1, 3); id{1} = ieeglab_recording(X{r, 1}).id;
+    for k = 2:3
+        [~, M] = evalc('pop_mergeset(X{r, 1}, X{r, k})'); M.setname = 'all runs'; id{k} = ieeglab_recording(M).id;
+        if r == 1, tc.verifyTrue(ieeglab_recording(M).merged); end
+    end
+    tc.verifyNumElements(unique(id), 3);
+end
+tc.verifyMatches(id{1}, '^r[0-9a-f]{8}$', 'A letter first: some would be read as numbers.');
+end
+
+function EEG = local_edf(tc, k)
+EEG = tc.TestData.loaded{k};
+EEG.filename = ''; EEG.filepath = ''; EEG.setname = 'EDF file'; EEG.subject = '';
+EEG = rmfield(EEG, intersect(fieldnames(EEG), {'BIDS', 'ieeglab'}));
+end
+
+function id = local_error(f)
+id = '';
+try f(); catch ME, id = ME.identifier; end
+end
+
 function test_participants_in_one_folder(tc)
 % Files without BIDS names, all participants in one folder
 d = fullfile(tc.TestData.tmp, 'flat'); mkdir(d);

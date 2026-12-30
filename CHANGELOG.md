@@ -149,8 +149,13 @@
   files are named after it (`sub-02_ses-ieeg01_task-ccep_run-01_...`); a dataset
   the user renamed or saved keeps that name behind its recording's or its
   participant's. Files of the same name that come from another recording
-  are not replaced (`_2` is added; the JSON and MAT files tell); replaced files are listed, and the JSON names
-  the recording. FieldTrip imports too. Epoched datasets
+  are not replaced: `_2` is added. Recordings whose file is not known, such as
+  EEGLAB's EDF imports, files opened by name without their folder, and merged runs
+  are told apart by their data, and one file saved over by the next participant by
+  what the file holds (#22). The JSON and MAT files and the
+  channels TSV (new column `recording_id`) say which recording they come from;
+  files that do not (iEEGLAB 1.3.1 or older) are kept, and `_2` is added.
+  Replaced files are listed. FieldTrip imports too. Epoched datasets
   are named after theirs instead of all `iEEGLAB epochs`.
 - **Brain surfaces of a dataset kept as new** (`ieeglab_brain_surfaces`; #14)
   were not found next to the recording, and the surfaces remembered for one

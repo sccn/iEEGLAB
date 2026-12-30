@@ -90,6 +90,7 @@ if ~isfield(opt,'verbose') || isempty(opt.verbose), opt.verbose = true; end
 % before any step removes a channel and shifts the indices.
 opt.bad_channels = local_index_to_labels(local_opt(opt,'bad_channels',[]), {EEG.chanlocs.labels});
 EEG.ieeglab.opt = local_persist(opt);
+[~, EEG] = ieeglab_recording(EEG);     % kept before anything changes: a new dataset loses its file
 
 % ------------------------------------------------------------------
 % Event selection. Filters name either 'type' (the EEGLAB event type) or a
@@ -435,8 +436,8 @@ EEG.ieeglab.opt = local_persist(opt);
 if isfield(EEG.ieeglab.opt,'event_filters') && EEG.trials > 1
     EEG.ieeglab.opt = rmfield(EEG.ieeglab.opt, 'event_filters');   % applied; not to be re-applied
 end
-[~, EEG] = ieeglab_recording(EEG);     % kept while the file is known: a new dataset loses it
 EEG = eeg_checkset(EEG);
+[~, EEG] = ieeglab_recording(EEG);     % the number of epochs, from which a later merge is told
 replay = rmfield(opt, intersect(fieldnames(opt), {'events','plot','events_from_tsv'}));
 replay.plot = false;
 com = sprintf('EEG = ieeglab_preprocess(EEG, %s);', ieeglab_literal(replay));
