@@ -305,6 +305,10 @@ if ~isempty(allRemoved) && isfield(EEG,'event') && ~isempty(EEG.event)
     end
 end
 
+% ---------- breaks listed in events.tsv, for the heart channels kept aside ----------
+% (after the steps above: eeg_checkset can drop a break)
+EEG = ieeglab_heart_breaks(EEG);
+
 % ---------- store ----------
 % Options owned by the loader describe THIS call only; stale selections from a
 % previous load are not carried over (the dataset would contradict them).
@@ -409,6 +413,9 @@ ev = struct('type', cellstr(ty)', 'latency', num2cell(lat), ...
 if hasDur
     for k = 1:numel(ev)
         if isfinite(dur(k)), ev(k).duration = dur(k) * EEG.srate; else, ev(k).duration = 0; end
+        % eeg_checkset deletes a first event that is a boundary of less than a sample, one
+        % more each time it runs, and the resampler then no longer works between the breaks
+        if strcmpi(ev(k).type, 'boundary') && ev(k).duration < 1, ev(k).duration = NaN; end
     end
 end
 if ~isempty(bnd)

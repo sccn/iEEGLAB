@@ -20,9 +20,10 @@ function [EEG, com] = ieeglab_import(file, varargin)
 %   'heart'       also read the heart channels of the recording (types ECG,
 %                 EKG and PPG in channels.tsv) that 'types' or 'channels' leave
 %                 out, and keep them beside the contacts, in EEG.ieeglab.heart
-%                 (labels, types, data, srate), not as channels: no iEEGLAB step
-%                 treats them as contacts, and BrainBeats puts them back for its
-%                 heartbeat analyses (or ieeglab_add_heart). Default true.
+%                 (labels, types, data, srate, breaks), not as channels: no
+%                 iEEGLAB step treats them as contacts, and BrainBeats puts them
+%                 back for its heartbeat analyses (or ieeglab_add_heart), before
+%                 any stretch of the data is cut out. Default true.
 %   'sites'       stimulation sites (electrical_stimulation_site of events.tsv):
 %                 only the stretch from the first to the last pulse at these
 %                 sites is read, with 'pad' seconds around it. A site is a
@@ -316,13 +317,21 @@ if ~isempty(heart)
 end
 tok = regexp(name, '^(sub-[A-Za-z0-9]+)', 'tokens', 'once');
 if ~isempty(tok), EEG.subject = tok{1}; end
-if isempty(evTsv) && ~isempty(event), EEG.event = event; end   % markers of the file, when no events.tsv
+if isempty(evTsv) && ~isempty(event)       % markers of the file, when no events.tsv
+    EEG.event = event;
+    if isfield(event, 'duration')          % breaks of less than a sample (EDF+): eeg_checkset deletes the first ones
+        for k = reshape(eeg_findboundaries(event), 1, [])
+            if isempty(event(k).duration) || event(k).duration < 1, EEG.event(k).duration = NaN; end
+        end
+    end
+end
 source = ieeglab_abspath(file);            % still found after a cd
 EEG.BIDS.sourcefile = source;              % where ieeglab_load looks for the sidecar files
 EEG.etc.ieeglab_import = struct('source', source, 'first_sample', s0, 'last_sample', s1 - 1, ...
     'onset_shift_s', s0 / srate, 'channels_in_file', numel(labels), 'pnts_in_file', pnts, ...
     'recording_channels', {labels});           % every channel, in channels.tsv order (varsubset's blocks)
 EEG = eeg_checkset(EEG);
+EEG = ieeglab_heart_breaks(EEG);           % the recording's own breaks, told from later cuts
 if o.verbose
     fprintf('[import] Done in %.0f s. Next: iEEGLAB > Load electrode coordinates and events.\n', toc(t0));
 end

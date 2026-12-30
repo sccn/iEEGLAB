@@ -19,7 +19,15 @@
   recording's rate, in `EEG.ieeglab.heart`, so that no step (bad channels,
   filters, common average, montages, statistics) treats them as contacts.
   BrainBeats puts them back by itself; `ieeglab_add_heart` does it for other
-  plugins, resampled to the dataset's rate. The ECG no longer has to be set
+  plugins, resampled to the dataset's rate. It refuses data with a stretch cut
+  out since the import, after which every heartbeat would be late by the length
+  of the cut (#21); breaks of the recording itself are not taken for cuts. When
+  the place of the heartbeats cannot be told, it stops and asks to import again
+  and add the heart channels first. `ieeglab_load`
+  keeps every break of `events.tsv`, and `ieeglab_import` those that EEGLAB's
+  reader returns for an EDF+ file: breaks without a duration at the start of the
+  list were deleted one by one by `eeg_checkset`. The resampler then no longer worked between them, and epochs
+  across them were kept. The ECG no longer has to be set
   aside by script before the preprocessing and put back after the montage.
 - **Entropy and aperiodic activity with ASCENT** (`ieeglab_ascent`,
   menu *Entropy and aperiodic activity (ASCENT)*): fuzzy or sample entropy,

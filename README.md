@@ -328,7 +328,9 @@ and latencies, and tests whether the heartbeat-locked activity is a phase reset
 of ongoing activity or an added wave (Park et al., 2018). The import keeps the
 ECG and PPG channels aside (`EEG.ieeglab.heart`), out of the preprocessing and
 montages, and BrainBeats puts them back (`ieeglab_add_heart` does it for other
-plugins). Run BrainBeats without its scalp-EEG cleaning; the
+plugins). Do it before cutting any stretch out of the data: `ieeglab_add_heart`
+refuses a cut dataset, whose heartbeats would be shifted. Run BrainBeats without
+its scalp-EEG cleaning; the
 [tutorial](https://github.com/sccn/iEEGLAB/wiki/8-Heartbeat-evoked-responses-ds004696)
 gives every step. A heartbeat-locked response at a contact may still be the QRS
 complex (near 0 ms, following the ECG) or arterial pulsation (local, starting
