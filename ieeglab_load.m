@@ -254,7 +254,8 @@ end
 opt = local_align_table(EEG, opt);
 
 % ---------- keep only events of interest ----------
-if isfield(opt,'event_to_keep') && ~isempty(opt.event_to_keep) && isfield(EEG,'event') && ~isempty(EEG.event)
+if isfield(opt,'event_to_keep') && ~isempty(opt.event_to_keep) && isfield(EEG,'event') && ~isempty(EEG.event) ...
+        && ~all(strcmpi({EEG.event.type}, 'boundary'))
     want = string(opt.event_to_keep);
     types = string({EEG.event.type});
     isB = strcmpi(types, 'boundary');
@@ -373,7 +374,7 @@ ty = local_to_str(T.(col));
 missing = ty == "" | lower(ty) == "n/a";
 if any(missing)
     fprintf('Dropping %d/%d events with no value in "%s".\n', nnz(missing), numel(missing), col);
-    T(missing,:) = []; ty(missing) = [];
+    T(missing,:) = []; ty(missing,:) = [];   % with ty(missing), a single event would leave 1x0, not 0x1
 end
 hasDur = ismember('duration', T.Properties.VariableNames);
 dur = [];
@@ -418,7 +419,12 @@ EEG.event = ev;
 EEG.urevent = [];
 EEG = eeg_checkset(EEG, 'eventconsistency');
 EEG = eeg_checkset(EEG, 'makeur');
-fprintf('%d events placed using column "%s".\n', numel(ty), col);
+if isempty(ty)
+    fprintf(['No event placed: no event in these data has a value in column "%s". ' ...
+             'Another column can be chosen in the dialog, or with event_field.\n'], col);
+else
+    fprintf('%d events placed using column "%s".\n', numel(ty), col);
+end
 end
 
 function EEG = local_retype_dataset_events(EEG, field)
